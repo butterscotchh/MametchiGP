@@ -1,0 +1,10 @@
+{
+  "name": "OpenGP",
+  "description": "Offline Android arcade launcher, disc image verifier, local Mario Card & Time Attack ghost manager, and touch-enabled Triforce cabinet interface for Mario Kart Arcade GP 1 & 2.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

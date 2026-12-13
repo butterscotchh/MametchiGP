@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">OpenGP</string>
+    <string name="app_tagline">Triforce Arcade Launcher &amp; Cabinet Runtime</string>
+    <string name="nav_library">Games</string>
+    <string name="nav_cards">Mario Cards</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_play">Play</string>
+    <string name="action_add_image">Add Disc Image</string>
+    <string name="action_verify_image">Verify Image</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_test_menu">Test Menu</string>
+    <string name="action_quit">Quit</string>
+    <string name="action_done">Done</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_restore_defaults">Restore Defaults</string>
+    <string name="desc_game_art">Arcade game artwork</string>
+    <string name="desc_menu_icon">Open in-game menu</string>
+    <string name="desc_back">Navigate back</string>
+</resources>
