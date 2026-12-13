@@ -1,6 +1,6 @@
-# OpenGP (Android — Offline Edition)
+# MametchiGP
 
-OpenGP for Android is an **offline-first** Kotlin and Jetpack Compose arcade launcher, disc image verifier, local Mario Card & Time Attack ghost manager, and tablet-friendly Triforce cabinet controller interface for **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`).
+MametchiGP for Android is an Kotlin and Jetpack Compose arcade launcher, disc image verifier, local Mario Card & Time Attack ghost manager, and tablet-friendly Triforce cabinet controller interface for **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`).
 
 This fork intentionally **removes all login systems, online ranking boards, external APIs, and remote website/database dependencies** so the APK operates completely offline on your Android phone or tablet.
 
