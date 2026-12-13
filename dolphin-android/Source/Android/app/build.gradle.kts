@@ -36,7 +36,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.dolphinemu.dolphinemu"
+        applicationId = "com.aistudio.opengp.mkgpzr"
         minSdk = 24
         targetSdk = 37
 
@@ -69,7 +69,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
 
-            resValue("string", "app_name_suffixed", "Dolphin Emulator")
+            resValue("string", "app_name_suffixed", "MametchiGP")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -81,7 +81,7 @@ android {
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
         debug {
-            resValue("string", "app_name_suffixed", "Dolphin Debug")
+            resValue("string", "app_name_suffixed", "MametchiGP Debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true
@@ -98,22 +98,23 @@ android {
 
     defaultConfig {
         ndk {
-            // We only officially support arm64-v8a and x86_64.
-            // If you want to try building other ABIs anyway, you need -DENABLE_GENERIC=ON.
-            abiFilters += listOf("arm64-v8a", "x86_64") //, "armeabi-v7a", "x86"
+            abiFilters += listOf("arm64-v8a")
         }
 
         externalNativeBuild {
             cmake {
                 arguments(
+                    "-DANDROID=ON",
                     "-DANDROID_STL=c++_static",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
-                    // , "-DENABLE_GENERIC=ON"
+                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                    "-DENABLE_VULKAN=ON",
+                    "-DUSE_DISCORD_PRESENCE=OFF",
+                    "-DENABLE_ANALYTICS=OFF",
+                    "-DENABLE_AUTOUPDATE=OFF",
+                    "-DENABLE_QT=OFF",
+                    "-DENABLE_TESTS=OFF"
                 )
-
-                // Uncomment the line below if you don't want to build the C++ unit tests
-                //targets("main", "hook_impl", "main_hook", "gsl_alloc_hook", "file_redirect_hook")
             }
         }
     }
@@ -143,13 +144,15 @@ dependencies {
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     // Android TV UI libraries.
     implementation(libs.androidx.leanback)
     implementation(libs.androidx.tvprovider)
     implementation(libs.androidx.swiperefreshlayout)
 
-    // For loading game covers from disk and GameTDB
+    // For loading game covers from disk
     implementation(libs.coil)
     implementation(libs.coil.compose)
 
@@ -160,7 +163,7 @@ dependencies {
 
     implementation(libs.filepicker)
 
-    // Jetpack Compose
+    // Jetpack Compose + Navigation + DataStore + CameraX (NamCam2)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material.icons)
@@ -170,6 +173,12 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     implementation(libs.accompanist)
 }

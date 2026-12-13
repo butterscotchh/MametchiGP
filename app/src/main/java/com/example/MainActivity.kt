@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -78,7 +79,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
         setContent {
             OpenGpTheme {
                 OpenGpRootApp(viewModel = viewModel)
@@ -102,7 +112,7 @@ private fun OpenGpRootApp(viewModel: OpenGpViewModel) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OpenGpPalette.AsphaltDeep)
+            .background(OpenGpPalette.Cream)
     ) {
         if (state.runtimeState.running) {
             CabinetRuntimeScreen(
@@ -163,13 +173,13 @@ private fun LauncherShell(
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = OpenGpPalette.AsphaltDeep,
+            containerColor = OpenGpPalette.Cream,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
-                        containerColor = OpenGpPalette.Asphalt,
-                        contentColor = OpenGpPalette.Chalk
+                        containerColor = OpenGpPalette.CreamCard,
+                        contentColor = OpenGpPalette.Ink
                     ) {
                         TopDestinations.forEach { dest ->
                             val selected = currentRoute == dest.route
@@ -184,9 +194,9 @@ private fun LauncherShell(
                                 },
                                 label = { Text(stringResource(dest.labelRes)) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = OpenGpPalette.InkOnMarquee,
-                                    selectedTextColor = OpenGpPalette.Marquee,
-                                    indicatorColor = OpenGpPalette.Marquee,
+                                    selectedIconColor = OpenGpPalette.InkOnNavy,
+                                    selectedTextColor = OpenGpPalette.Navy,
+                                    indicatorColor = OpenGpPalette.Navy,
                                     unselectedIconColor = OpenGpPalette.Dim,
                                     unselectedTextColor = OpenGpPalette.Dim
                                 ),
@@ -204,8 +214,8 @@ private fun LauncherShell(
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = OpenGpPalette.Asphalt,
-                        contentColor = OpenGpPalette.Chalk,
+                        containerColor = OpenGpPalette.CreamCard,
+                        contentColor = OpenGpPalette.Ink,
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         TopDestinations.forEach { dest ->
@@ -221,9 +231,9 @@ private fun LauncherShell(
                                 },
                                 label = { Text(stringResource(dest.labelRes)) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = OpenGpPalette.InkOnMarquee,
-                                    selectedTextColor = OpenGpPalette.Marquee,
-                                    indicatorColor = OpenGpPalette.Marquee,
+                                    selectedIconColor = OpenGpPalette.InkOnNavy,
+                                    selectedTextColor = OpenGpPalette.Navy,
+                                    indicatorColor = OpenGpPalette.Navy,
                                     unselectedIconColor = OpenGpPalette.Dim,
                                     unselectedTextColor = OpenGpPalette.Dim
                                 ),

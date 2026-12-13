@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -15,24 +15,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-// Exact palette ported from OpenGP's runtime/app/menu_theme.h
+// MametchiGP Cream (Main) & Deep Navy / Biru Tua (Secondary/Accent) palette
 object OpenGpPalette {
-    val Asphalt = Color(0xFF1D2331)
-    val AsphaltDeep = Color(0xFF151A25)
-    val Panel = Color(0xFF272F41)
-    val PanelHover = Color(0xFF313A4F)
-    val Line = Color(0xFF3A4459)
-    val Marquee = Color(0xFFFFC629)
-    val MarqueeHover = Color(0xFFFFD24F)
-    val MarqueeDark = Color(0xFFE0A800)
-    val InkOnMarquee = Color(0xFF1B1405)
-    val Blue = Color(0xFF3B9BEF)
-    val Red = Color(0xFFE5243B)
-    val Green = Color(0xFF3FBF74)
-    val Chalk = Color(0xFFF2F4F8)
-    val Dim = Color(0xFF98A3B6)
-    val Faint = Color(0xFF6B768A)
-    val Handle = Color(0xFFDDE3EC)
+    // Primary Cream Surfaces
+    val Cream = Color(0xFFFAF4E6)
+    val CreamCard = Color(0xFFFFFBF2)
+    val CreamSoft = Color(0xFFF0E6D2)
+    val CreamHover = Color(0xFFE7DBC2)
+    val Line = Color(0xFFD8CCB4)
+
+    // Secondary Brand: Biru Tua (Deep Navy)
+    val Navy = Color(0xFF162B4D)
+    val NavyHover = Color(0xFF213D6B)
+    val NavyTint = Color(0xFFE4EAF4)
+    val InkOnNavy = Color(0xFFFFFBF2)
+
+    // Semantic & Gameplay Accents
+    val Blue = Color(0xFF265A9E)
+    val Red = Color(0xFFC8373B)
+    val Green = Color(0xFF1F7A4C)
+    val Gold = Color(0xFFC98A12)
+
+    // Typography on Cream
+    val Ink = Color(0xFF142238)
+    val Dim = Color(0xFF536278)
+    val Faint = Color(0xFF7D899B)
+    val Handle = Color(0xFFFFFBF2)
+
+    // Dark Viewport / In-Game HUD tokens
+    val HudDark = Color(0xFF121C2D)
+    val HudPanel = Color(0xFF1C2940)
+    val HudLine = Color(0xFF334766)
+    val HudInk = Color(0xFFF9F4E8)
+    val HudDim = Color(0xFFB5C2D6)
+    val HudMarquee = Color(0xFFFFC83D)
 }
 
 val MPlusRoundedFontFamily = FontFamily(
@@ -42,65 +58,65 @@ val MPlusRoundedFontFamily = FontFamily(
     Font(R.font.mplus_rounded_extrabold, FontWeight.ExtraBold)
 )
 
-private val OpenGpDarkColorScheme = darkColorScheme(
-    primary = OpenGpPalette.Marquee,
-    onPrimary = OpenGpPalette.InkOnMarquee,
-    primaryContainer = OpenGpPalette.MarqueeDark,
-    onPrimaryContainer = OpenGpPalette.InkOnMarquee,
+private val MametchiLightColorScheme = lightColorScheme(
+    primary = OpenGpPalette.Navy,
+    onPrimary = OpenGpPalette.InkOnNavy,
+    primaryContainer = OpenGpPalette.NavyTint,
+    onPrimaryContainer = OpenGpPalette.Navy,
     secondary = OpenGpPalette.Blue,
-    onSecondary = OpenGpPalette.AsphaltDeep,
-    secondaryContainer = OpenGpPalette.PanelHover,
-    onSecondaryContainer = OpenGpPalette.Chalk,
+    onSecondary = OpenGpPalette.InkOnNavy,
+    secondaryContainer = OpenGpPalette.CreamSoft,
+    onSecondaryContainer = OpenGpPalette.Ink,
     tertiary = OpenGpPalette.Green,
-    onTertiary = OpenGpPalette.AsphaltDeep,
-    background = OpenGpPalette.AsphaltDeep,
-    onBackground = OpenGpPalette.Chalk,
-    surface = OpenGpPalette.Asphalt,
-    onSurface = OpenGpPalette.Chalk,
-    surfaceVariant = OpenGpPalette.Panel,
+    onTertiary = OpenGpPalette.InkOnNavy,
+    background = OpenGpPalette.Cream,
+    onBackground = OpenGpPalette.Ink,
+    surface = OpenGpPalette.CreamCard,
+    onSurface = OpenGpPalette.Ink,
+    surfaceVariant = OpenGpPalette.CreamSoft,
     onSurfaceVariant = OpenGpPalette.Dim,
     outline = OpenGpPalette.Line,
     outlineVariant = OpenGpPalette.Faint,
     error = OpenGpPalette.Red,
-    onError = OpenGpPalette.Chalk
+    onError = OpenGpPalette.InkOnNavy
 )
 
 val OpenGpTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp
+        fontSize = 30.sp,
+        lineHeight = 36.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp
+        fontSize = 22.sp,
+        lineHeight = 28.sp
     ),
     titleLarge = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
+        fontSize = 19.sp,
+        lineHeight = 25.sp
     ),
     titleMedium = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 15.sp,
+        lineHeight = 21.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 22.sp
+        lineHeight = 21.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp
+        lineHeight = 19.sp
     ),
     bodySmall = TextStyle(
         fontFamily = MPlusRoundedFontFamily,
@@ -132,7 +148,7 @@ val OpenGpShapes = Shapes(
 @Composable
 fun OpenGpTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = OpenGpDarkColorScheme,
+        colorScheme = MametchiLightColorScheme,
         typography = OpenGpTypography,
         shapes = OpenGpShapes,
         content = content

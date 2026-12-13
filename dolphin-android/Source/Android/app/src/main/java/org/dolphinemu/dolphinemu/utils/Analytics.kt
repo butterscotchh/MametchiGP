@@ -18,9 +18,10 @@ object Analytics {
 
     @JvmStatic
     fun checkAnalyticsInit(activity: FragmentActivity) {
+        // Offline build: never prompt or report usage analytics.
         AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
             if (!BooleanSetting.MAIN_ANALYTICS_PERMISSION_ASKED.boolean) {
-                AnalyticsDialog().show(activity.supportFragmentManager, AnalyticsDialog.TAG)
+                firstAnalyticsAdd(false)
             }
         }
     }
@@ -28,7 +29,7 @@ object Analytics {
     fun firstAnalyticsAdd(enabled: Boolean) {
         Settings().use { settings ->
             settings.loadSettings()
-            BooleanSetting.MAIN_ANALYTICS_ENABLED.setBoolean(settings, enabled)
+            BooleanSetting.MAIN_ANALYTICS_ENABLED.setBoolean(settings, false)
             BooleanSetting.MAIN_ANALYTICS_PERMISSION_ASKED.setBoolean(settings, true)
 
             settings.saveSettings()

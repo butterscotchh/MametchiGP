@@ -1,6 +1,6 @@
 {
-  "name": "OpenGP",
-  "description": "Offline Android arcade launcher, disc image verifier, local Mario Card & Time Attack ghost manager, and touch-enabled Triforce cabinet interface for Mario Kart Arcade GP 1 & 2.",
+  "name": "MametchiGP",
+  "description": "MametchiGP Triforce arcade launcher, disc image verifier, local Mario Card & ghost manager, and touch cabinet frontend for Mario Kart Arcade GP 1 & 2.",
   "requestFramePermissions": [
     "camera"
   ],

@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -121,7 +122,7 @@ fun SettingsPagesScreen(
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep,
+                    color = OpenGpPalette.CreamSoft,
                     modifier = Modifier
                         .width(220.dp)
                         .fillMaxHeight()
@@ -135,46 +136,32 @@ fun SettingsPagesScreen(
                         Text(
                             text = "Settings",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = OpenGpPalette.Chalk,
+                            color = OpenGpPalette.Navy,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                         SettingsPage.entries.forEach { page ->
                             val selected = page == currentPage
                             Surface(
-                                color = if (selected) OpenGpPalette.PanelHover else OpenGpPalette.AsphaltDeep,
+                                color = if (selected) OpenGpPalette.Navy else Color.Transparent,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { currentPage = page }
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (selected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(4.dp)
-                                                .height(18.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(OpenGpPalette.Marquee)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Text(
-                                        text = page.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (selected) OpenGpPalette.Chalk else OpenGpPalette.Dim
-                                    )
-                                }
+                                Text(
+                                    text = page.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "Settings are shared by both games.\nOpenGP $OPENGP_VERSION",
+                            text = "Settings shared by both games.\nMametchiGP $OPENGP_VERSION",
                             style = MaterialTheme.typography.bodySmall,
-                            color = OpenGpPalette.Faint,
+                            color = OpenGpPalette.Dim,
                             modifier = Modifier.padding(8.dp)
                         )
                     }
@@ -187,7 +174,7 @@ fun SettingsPagesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(currentPage.title, style = MaterialTheme.typography.headlineMedium, color = OpenGpPalette.Chalk)
+                        Text(currentPage.title, style = MaterialTheme.typography.headlineMedium, color = OpenGpPalette.Navy)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OpenGpPillButton(label = "settings.toml", onClick = { showTomlDialog = true })
                             if (onDone != null) {
@@ -221,7 +208,7 @@ fun SettingsPagesScreen(
                     Text(
                         text = currentPage.title,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.Navy
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OpenGpPillButton(label = "TOML", onClick = { showTomlDialog = true })
@@ -240,9 +227,9 @@ fun SettingsPagesScreen(
                     SettingsPage.entries.forEach { page ->
                         val selected = page == currentPage
                         Surface(
-                            color = if (selected) OpenGpPalette.Marquee else OpenGpPalette.Panel,
+                            color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
                             shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, if (selected) OpenGpPalette.Marquee else OpenGpPalette.Line),
+                            border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
                             modifier = Modifier
                                 .testTag("settings_tab_${page.name.lowercase()}")
                                 .clip(RoundedCornerShape(50))
@@ -251,7 +238,7 @@ fun SettingsPagesScreen(
                             Text(
                                 text = page.title,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) OpenGpPalette.InkOnMarquee else OpenGpPalette.Chalk,
+                                color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
@@ -277,8 +264,8 @@ fun SettingsPagesScreen(
         val tomlText = remember(state.settings) { onExportSettingsToml() }
         AlertDialog(
             onDismissRequest = { showTomlDialog = false },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("user/settings.toml", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("user/settings.toml", color = OpenGpPalette.Navy) },
             text = {
                 Text(
                     text = tomlText,
@@ -289,7 +276,7 @@ fun SettingsPagesScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showTomlDialog = false }) {
-                    Text("Close", color = OpenGpPalette.Marquee)
+                    Text("Close", color = OpenGpPalette.Navy)
                 }
             }
         )
@@ -586,9 +573,9 @@ private fun ControlsSettingsSection(
             DeviceKind.entries.forEach { kind ->
                 val selected = controls.activeDevice == kind
                 Surface(
-                    color = if (selected) OpenGpPalette.Chalk else OpenGpPalette.Panel,
+                    color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, if (selected) OpenGpPalette.Chalk else OpenGpPalette.Line),
+                    border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable { onUpdateControls { it.copy(activeDevice = kind) } }
@@ -596,7 +583,7 @@ private fun ControlsSettingsSection(
                     Text(
                         text = kind.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) OpenGpPalette.AsphaltDeep else OpenGpPalette.Chalk,
+                        color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
@@ -632,16 +619,16 @@ private fun ControlsSettingsSection(
             if (controls.activeDevice == DeviceKind.Keyboard && ctrl.isAxis) return@forEach
             val boundList = controls.bindings[controls.activeDevice]?.get(ctrl).orEmpty()
             Surface(
-                color = OpenGpPalette.Panel,
+                color = OpenGpPalette.CreamCard,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, OpenGpPalette.Line),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = if (ctrl.isProfiler) "${ctrl.label} (Profiler)" else ctrl.label,
                         style = MaterialTheme.typography.titleMedium,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.Ink
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -649,7 +636,7 @@ private fun ControlsSettingsSection(
                     ) {
                         boundList.forEachIndexed { idx, label ->
                             Surface(
-                                color = OpenGpPalette.AsphaltDeep,
+                                color = OpenGpPalette.CreamSoft,
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, OpenGpPalette.Line),
                                 modifier = Modifier
@@ -661,15 +648,15 @@ private fun ControlsSettingsSection(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Chalk)
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Ink)
                                     Icon(Icons.Rounded.Close, contentDescription = "Remove $label", tint = OpenGpPalette.Dim, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
                         Surface(
-                            color = OpenGpPalette.Marquee.copy(alpha = 0.15f),
+                            color = OpenGpPalette.NavyTint,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, OpenGpPalette.Marquee),
+                            border = BorderStroke(1.dp, OpenGpPalette.Navy),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -682,8 +669,8 @@ private fun ControlsSettingsSection(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = OpenGpPalette.Marquee, modifier = Modifier.size(14.dp))
-                                Text("Add", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.Marquee)
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = OpenGpPalette.Navy, modifier = Modifier.size(14.dp))
+                                Text("Add", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.Navy)
                             }
                         }
                     }
@@ -756,7 +743,7 @@ private fun ControlsSettingsSection(
 
         OpenGpSettingButtonRow(
             label = "Bindings",
-            help = "Reset all bindings back to OpenGP's defaults.",
+            help = "Reset all bindings back to MametchiGP's defaults.",
             buttonLabel = "Restore defaults",
             kind = ButtonKind.Danger,
             onClick = { confirmRestore = true }
@@ -766,8 +753,8 @@ private fun ControlsSettingsSection(
     captureControl?.let { target ->
         AlertDialog(
             onDismissRequest = { captureControl = null },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Bind ${target.label}", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Bind ${target.label}", color = OpenGpPalette.Navy) },
             text = {
                 Column(
                     modifier = Modifier.onPreviewKeyEvent { ev ->
@@ -799,7 +786,7 @@ private fun ControlsSettingsSection(
                     if (txt.isNotEmpty()) onAddBinding(controls.activeDevice, target, txt)
                     captureControl = null
                 }) {
-                    Text("Add", color = OpenGpPalette.Marquee)
+                    Text("Add", color = OpenGpPalette.Navy)
                 }
             },
             dismissButton = {
@@ -813,8 +800,8 @@ private fun ControlsSettingsSection(
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Restore default controls?", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Restore default controls?", color = OpenGpPalette.Navy) },
             text = { Text("This resets all touch, gamepad, keyboard, and wheel bindings and cannot be undone.", color = OpenGpPalette.Dim) },
             confirmButton = {
                 TextButton(onClick = {
@@ -888,7 +875,7 @@ private fun CameraSettingsSection(
                     onClick = { permLauncher.launch(Manifest.permission.CAMERA) }
                 )
             } else {
-                Text("NamCam2 Live Preview (4:3)", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                Text("NamCam2 Live Preview (4:3)", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                 CameraXPreviewBox(
                     useFront = settings.cameraFacing == "Front",
                     modifier = Modifier
@@ -899,7 +886,7 @@ private fun CameraSettingsSection(
                 )
             }
         } else if (settings.camera == CameraSource.TestPattern) {
-            Text("NamCam2 Test Pattern (4:3)", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+            Text("NamCam2 Test Pattern (4:3)", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
             NamCamTestPattern(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -965,7 +952,7 @@ private fun LinkSettingsSection(
     val link = state.linkStatus
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OpenGpInfoBox(
-            "Link up to four cabinets for Versus races over your local Wi-Fi network. Give each OpenGP device its own cabinet number (1–4)."
+            "Link up to four cabinets for Versus races over your local Wi-Fi network. Give each MametchiGP device its own cabinet number (1–4)."
         )
         val cabOptions = listOf(
             0 to "Use Machine Value (test menu)",
@@ -976,14 +963,14 @@ private fun LinkSettingsSection(
         )
         OpenGpSettingChoiceRow(
             label = "Cabinet number",
-            help = "Give each OpenGP its own number, 1 to 4.",
+            help = "Give each MametchiGP cabinet its own number, 1 to 4.",
             selectedLabel = cabOptions.firstOrNull { it.first == settings.cabinet }?.second ?: "Use Machine Value",
             options = cabOptions,
             onSelect = { cab -> onUpdateSettings { it.copy(cabinet = cab) } }
         )
         OpenGpSettingToggleRow(
             label = "Link using LAN",
-            help = "Broadcast UDP discovery beacons to other OpenGP cabinets on your local network.",
+            help = "Broadcast UDP discovery beacons to other MametchiGP cabinets on your local network.",
             checked = settings.lan,
             onCheckedChange = { v -> onUpdateSettings { it.copy(lan = v) } }
         )
@@ -993,7 +980,7 @@ private fun LinkSettingsSection(
             value = "${settings.linkPort}–${settings.linkPort + 39}"
         )
 
-        val dotColor: androidx.compose.ui.graphics.Color
+        val dotColor: Color
         val statusMsg: String
         when {
             !link.on || link.cabinet == 0 -> {
@@ -1023,7 +1010,7 @@ private fun LinkSettingsSection(
         }
 
         Surface(
-            color = OpenGpPalette.Panel,
+            color = OpenGpPalette.CreamCard,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, OpenGpPalette.Line),
             modifier = Modifier.fillMaxWidth()
@@ -1039,7 +1026,7 @@ private fun LinkSettingsSection(
                         .clip(CircleShape)
                         .background(dotColor)
                 )
-                Text(statusMsg, style = MaterialTheme.typography.bodyMedium, color = OpenGpPalette.Chalk)
+                Text(statusMsg, style = MaterialTheme.typography.bodyMedium, color = OpenGpPalette.Ink)
             }
         }
     }

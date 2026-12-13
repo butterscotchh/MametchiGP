@@ -104,15 +104,6 @@ object StartupHandler {
      */
     @JvmStatic
     fun reportStartToAnalytics(context: Context, firstStart: Boolean) {
-        val sessionTimestamp = getSessionTimestamp(context)
-        val now = Instant.now()
-        if (firstStart || now.isAfter(sessionTimestamp.plus(6, ChronoUnit.HOURS))) {
-            // Just in case: ensure start event won't be accidentally sent too often.
-            updateSessionTimestamp(context)
-
-            AfterDirectoryInitializationRunner().runWithoutLifecycle(
-                NativeLibrary::ReportStartToAnalytics
-            )
-        }
+        // Offline build: analytics telemetry reporting is disabled.
     }
 }

@@ -69,7 +69,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     fun exportSettingsToml(s: OpenGpSettings): String = buildString {
-        appendLine("# OpenGP settings")
+        appendLine("# MametchiGP settings")
         appendLine("[video]")
         appendLine("fullscreen = ${s.fullscreen}")
         appendLine("resolution_preset = \"${s.resolutionPreset}\"")

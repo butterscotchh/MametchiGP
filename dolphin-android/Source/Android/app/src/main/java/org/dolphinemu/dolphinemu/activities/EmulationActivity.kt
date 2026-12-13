@@ -19,9 +19,14 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.Keep
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -69,7 +74,14 @@ import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.FileBrowserHelper
 import org.dolphinemu.dolphinemu.utils.RateLimiter
+import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
+import org.dolphinemu.dolphinemu.opengp.model.CabinetControl
+import org.dolphinemu.dolphinemu.opengp.ui.screens.EmulationOverlayDialog
+import org.dolphinemu.dolphinemu.opengp.ui.screens.TriforceEmulationOverlay
+import org.dolphinemu.dolphinemu.opengp.ui.theme.OpenGpTheme
+import org.dolphinemu.dolphinemu.opengp.viewmodel.OpenGpViewModel
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 class EmulationActivity : AppCompatActivity(), ThemeProvider {
@@ -80,6 +92,12 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     override var themeId = 0
 
     private var menuVisible = false
+
+    private val openGpViewModel: OpenGpViewModel by viewModels()
+    private var openGpDialogState by mutableStateOf(EmulationOverlayDialog.None)
+    private var openGpPausedState by mutableStateOf(false)
+    private var openGpTitleState by mutableStateOf("Mario Kart Arcade GP")
+    private var pendingTestMenuPulse = false
 
     var isActivityRecreated = false
     private var paths: Array<String>? = null
@@ -206,6 +224,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             launchSystemMenu = intent.getBooleanExtra(EXTRA_SYSTEM_MENU, false)
             hasUserPausedEmulation =
                 intent.getBooleanExtra(EXTRA_USER_PAUSED_EMULATION, false)
+            pendingTestMenuPulse = intent.getBooleanExtra(DolphinTriforceBridge.EXTRA_OPENGP_TEST_MENU, false)
             menuToastShown = false
             isActivityRecreated = false
         } else {
@@ -234,8 +253,54 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 .commit()
         }
 
-        if (NativeLibrary.IsGameMetadataValid())
-            title = NativeLibrary.GetCurrentTitleDescription()
+        if (NativeLibrary.IsGameMetadataValid()) {
+            val currentDesc = NativeLibrary.GetCurrentTitleDescription()
+            title = currentDesc
+            openGpTitleState = currentDesc
+        }
+        openGpPausedState = hasUserPausedEmulation
+
+        binding.composeOpengpOverlay.setContent {
+            OpenGpTheme {
+                val gpState by openGpViewModel.uiState.collectAsStateWithLifecycle()
+                TriforceEmulationOverlay(
+                    state = gpState,
+                    gameTitle = openGpTitleState,
+                    isPaused = openGpPausedState,
+                    activeDialog = openGpDialogState,
+                    onSetActiveDialog = { dialog ->
+                        openGpDialogState = dialog
+                    },
+                    onSetPaused = { paused ->
+                        hasUserPausedEmulation = paused
+                        openGpPausedState = paused
+                        if (paused) {
+                            if (NativeLibrary.IsRunningAndUnpaused()) {
+                                NativeLibrary.PauseEmulation(false)
+                            }
+                        } else {
+                            NativeLibrary.UnPauseEmulation()
+                        }
+                    },
+                    onToggleFpsOverlay = {
+                        openGpViewModel.toggleFpsOverlay()
+                    },
+                    onQuickSave = { NativeLibrary.SaveState(9) },
+                    onQuickLoad = { NativeLibrary.LoadState(9) },
+                    onResetEmulation = { emulationFragment?.resetEmulation() },
+                    onQuitEmulation = {
+                        openGpDialogState = EmulationOverlayDialog.None
+                        emulationFragment?.stopEmulation()
+                    },
+                    onUpdateSettings = openGpViewModel::updateSettings,
+                    onUpdateControls = openGpViewModel::updateControls,
+                    onAddBinding = openGpViewModel::addControlBinding,
+                    onRemoveBinding = openGpViewModel::removeControlBinding,
+                    onRestoreDefaultControls = openGpViewModel::restoreDefaultControls,
+                    onExportSettingsToml = openGpViewModel::exportSettingsTomlPreview
+                )
+            }
+        }
 
         if (skylanderSlots.isEmpty()) {
             for (i in 0..7) {
@@ -325,10 +390,16 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
 
         Hotkeys.setEnabled(true)
+        DolphinTriforceBridge.registerInputOverride()
+        openGpPausedState = hasUserPausedEmulation
     }
 
     override fun onPause() {
         Hotkeys.setEnabled(false)
+        if (openGpViewModel.uiState.value.settings.pauseInBackground && NativeLibrary.IsRunningAndUnpaused()) {
+            NativeLibrary.PauseEmulation(true)
+            openGpPausedState = true
+        }
         super.onPause()
     }
 
@@ -339,17 +410,27 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
     fun onTitleChanged() {
         if (!menuToastShown) {
-            // The reason why this doesn't run earlier is because we want to be sure the boot succeeded.
-            Toast.makeText(this, R.string.emulation_menu_help, Toast.LENGTH_LONG).show()
             menuToastShown = true
         }
 
         try {
-            title = NativeLibrary.GetCurrentTitleDescription()
+            val currentDesc = NativeLibrary.GetCurrentTitleDescription()
+            title = currentDesc
+            openGpTitleState = currentDesc
 
             emulationFragment?.refreshInputOverlay()
-
             updateDisplaySettings()
+            DolphinTriforceBridge.registerInputOverride()
+
+            if (pendingTestMenuPulse) {
+                pendingTestMenuPulse = false
+                MainScope().launch {
+                    delay(600L)
+                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, true)
+                    delay(280L)
+                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, false)
+                }
+            }
         } catch (_: IllegalStateException) {
             // Most likely the core delivered an onTitleChanged while emulation was shutting down.
             // Let's just ignore it, since we're about to shut down anyway.
@@ -357,6 +438,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     }
 
     override fun onDestroy() {
+        DolphinTriforceBridge.unregisterInputOverride()
         super.onDestroy()
         settings.close()
     }
@@ -416,29 +498,29 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
     @Keep
     fun openMenu() {
-        // This can get called from the hotkey thread, so we use launch to move to the main thread
         MainScope().launch {
-            if (isDestroyed || menuVisible)
-                return@launch
-
-            val fragment: Fragment = MenuFragment.newInstance()
-            supportFragmentManager.beginTransaction()
-                .setCustomAnimations(
-                    R.animator.menu_slide_in_from_start,
-                    R.animator.menu_slide_out_to_start,
-                    R.animator.menu_slide_in_from_start,
-                    R.animator.menu_slide_out_to_start
-                )
-                .add(R.id.frame_menu, fragment)
-                .addToBackStack(BACKSTACK_NAME_MENU)
-                .commit()
-            menuVisible = true
+            if (isDestroyed) return@launch
+            openGpDialogState = EmulationOverlayDialog.PauseCard
+            if (openGpViewModel.uiState.value.settings.pauseInMenu && NativeLibrary.IsRunningAndUnpaused()) {
+                hasUserPausedEmulation = true
+                openGpPausedState = true
+                NativeLibrary.PauseEmulation(false)
+            }
         }
     }
 
     private fun toggleMenu() {
-        if (!closeMenu()) {
-            // Removing the menu failed, so that means it wasn't visible. Add it.
+        if (openGpDialogState != EmulationOverlayDialog.None) {
+            openGpDialogState = EmulationOverlayDialog.None
+            if (openGpViewModel.uiState.value.settings.pauseInMenu && !hasUserPausedEmulation) {
+                openGpPausedState = false
+                NativeLibrary.UnPauseEmulation()
+            } else if (openGpViewModel.uiState.value.settings.pauseInMenu) {
+                hasUserPausedEmulation = false
+                openGpPausedState = false
+                NativeLibrary.UnPauseEmulation()
+            }
+        } else if (!closeMenu()) {
             openMenu()
         }
     }
@@ -572,7 +654,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
     // Gets button presses
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!menuVisible) {
+        if (!menuVisible && openGpDialogState == EmulationOverlayDialog.None) {
             if (ControllerInterface.dispatchKeyEvent(event)) {
                 return true
             }
@@ -1009,7 +1091,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!menuVisible) {
+        if (!menuVisible && openGpDialogState == EmulationOverlayDialog.None) {
             if (ControllerInterface.dispatchGenericMotionEvent(event)) {
                 return true
             }

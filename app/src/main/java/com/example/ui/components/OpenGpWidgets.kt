@@ -77,15 +77,15 @@ fun OpenGpPillButton(
                 enabled = enabled,
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = OpenGpPalette.Marquee,
-                    contentColor = OpenGpPalette.InkOnMarquee,
-                    disabledContainerColor = OpenGpPalette.Panel,
+                    containerColor = OpenGpPalette.Navy,
+                    contentColor = OpenGpPalette.InkOnNavy,
+                    disabledContainerColor = OpenGpPalette.CreamSoft,
                     disabledContentColor = OpenGpPalette.Faint
                 ),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = tagged.minimumInteractiveComponentSize()
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         ButtonKind.Danger -> {
@@ -95,12 +95,12 @@ fun OpenGpPillButton(
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = OpenGpPalette.Red,
-                    contentColor = OpenGpPalette.Chalk
+                    contentColor = OpenGpPalette.InkOnNavy
                 ),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = tagged.minimumInteractiveComponentSize()
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         ButtonKind.Quiet -> {
@@ -110,13 +110,15 @@ fun OpenGpPillButton(
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, OpenGpPalette.Line),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = OpenGpPalette.Panel,
-                    contentColor = OpenGpPalette.Chalk
+                    containerColor = OpenGpPalette.CreamCard,
+                    contentColor = OpenGpPalette.Navy,
+                    disabledContainerColor = OpenGpPalette.CreamSoft,
+                    disabledContentColor = OpenGpPalette.Faint
                 ),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 modifier = tagged.minimumInteractiveComponentSize()
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -133,13 +135,14 @@ fun OpenGpBigButton(
 ) {
     val tagged = if (testTag != null) modifier.testTag(testTag) else modifier
     val bg = when (kind) {
-        ButtonKind.Primary -> OpenGpPalette.Marquee
+        ButtonKind.Primary -> OpenGpPalette.Navy
         ButtonKind.Danger -> OpenGpPalette.Red
-        ButtonKind.Quiet -> OpenGpPalette.Panel
+        ButtonKind.Quiet -> OpenGpPalette.CreamCard
     }
     val fg = when (kind) {
-        ButtonKind.Primary -> OpenGpPalette.InkOnMarquee
-        else -> OpenGpPalette.Chalk
+        ButtonKind.Primary -> OpenGpPalette.InkOnNavy
+        ButtonKind.Danger -> OpenGpPalette.InkOnNavy
+        ButtonKind.Quiet -> OpenGpPalette.Navy
     }
     Button(
         onClick = onClick,
@@ -149,7 +152,7 @@ fun OpenGpBigButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
             contentColor = fg,
-            disabledContainerColor = OpenGpPalette.Panel.copy(alpha = 0.5f),
+            disabledContainerColor = OpenGpPalette.CreamSoft,
             disabledContentColor = OpenGpPalette.Faint
         ),
         modifier = tagged
@@ -166,11 +169,11 @@ fun OpenGpSectionHeader(
     note: String? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = OpenGpPalette.Chalk
+            color = OpenGpPalette.Navy
         )
         if (!note.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
@@ -189,11 +192,11 @@ fun OpenGpInfoBox(
     isProblem: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val accent = if (isProblem) OpenGpPalette.Red else OpenGpPalette.Blue
+    val accent = if (isProblem) OpenGpPalette.Red else OpenGpPalette.Navy
     Surface(
-        color = accent.copy(alpha = 0.14f),
+        color = accent.copy(alpha = 0.08f),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -210,7 +213,7 @@ fun OpenGpInfoBox(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = OpenGpPalette.Chalk
+                color = OpenGpPalette.Ink
             )
         }
     }
@@ -227,9 +230,9 @@ fun OpenGpSettingToggleRow(
 ) {
     val mod = if (testTag != null) Modifier.testTag(testTag) else Modifier
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = mod
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -244,7 +247,7 @@ fun OpenGpSettingToggleRow(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (enabled) OpenGpPalette.Chalk else OpenGpPalette.Faint
+                    color = if (enabled) OpenGpPalette.Ink else OpenGpPalette.Faint
                 )
                 if (help.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -260,10 +263,10 @@ fun OpenGpSettingToggleRow(
                 onCheckedChange = if (enabled) onCheckedChange else null,
                 enabled = enabled,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = OpenGpPalette.Chalk,
-                    checkedTrackColor = OpenGpPalette.Blue,
-                    uncheckedThumbColor = OpenGpPalette.Handle,
-                    uncheckedTrackColor = OpenGpPalette.AsphaltDeep,
+                    checkedThumbColor = OpenGpPalette.InkOnNavy,
+                    checkedTrackColor = OpenGpPalette.Navy,
+                    uncheckedThumbColor = OpenGpPalette.Navy,
+                    uncheckedTrackColor = OpenGpPalette.CreamSoft,
                     uncheckedBorderColor = OpenGpPalette.Line
                 )
             )
@@ -282,9 +285,9 @@ fun OpenGpSettingSliderRow(
     onValueChange: (Float) -> Unit
 ) {
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -293,11 +296,11 @@ fun OpenGpSettingSliderRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                 Text(
                     valueText,
                     style = MaterialTheme.typography.labelLarge,
-                    color = OpenGpPalette.Marquee
+                    color = OpenGpPalette.Navy
                 )
             }
             if (help.isNotBlank()) {
@@ -313,9 +316,9 @@ fun OpenGpSettingSliderRow(
                 },
                 valueRange = valueRange,
                 colors = SliderDefaults.colors(
-                    thumbColor = OpenGpPalette.Handle,
-                    activeTrackColor = OpenGpPalette.Blue,
-                    inactiveTrackColor = OpenGpPalette.AsphaltDeep
+                    thumbColor = OpenGpPalette.Navy,
+                    activeTrackColor = OpenGpPalette.Navy,
+                    inactiveTrackColor = OpenGpPalette.CreamSoft
                 )
             )
         }
@@ -332,9 +335,9 @@ fun <T> OpenGpSettingChoiceRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -346,7 +349,7 @@ fun <T> OpenGpSettingChoiceRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                 if (help.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
@@ -356,7 +359,7 @@ fun <T> OpenGpSettingChoiceRow(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(OpenGpPalette.AsphaltDeep)
+                        .background(OpenGpPalette.CreamSoft)
                         .border(1.dp, OpenGpPalette.Line, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -364,7 +367,7 @@ fun <T> OpenGpSettingChoiceRow(
                     Text(
                         text = selectedLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = OpenGpPalette.Chalk,
+                        color = OpenGpPalette.Navy,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 150.dp)
@@ -373,21 +376,22 @@ fun <T> OpenGpSettingChoiceRow(
                     Icon(
                         imageVector = Icons.Rounded.ArrowDropDown,
                         contentDescription = null,
-                        tint = OpenGpPalette.Dim,
+                        tint = OpenGpPalette.Navy,
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    containerColor = OpenGpPalette.Panel
+                    containerColor = OpenGpPalette.CreamCard
                 ) {
                     options.forEach { (item, itemLabel) ->
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     text = itemLabel,
-                                    color = if (itemLabel == selectedLabel) OpenGpPalette.Marquee else OpenGpPalette.Chalk
+                                    fontWeight = if (itemLabel == selectedLabel) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (itemLabel == selectedLabel) OpenGpPalette.Navy else OpenGpPalette.Ink
                                 )
                             },
                             onClick = {
@@ -411,9 +415,9 @@ fun OpenGpSettingButtonRow(
     onClick: () -> Unit
 ) {
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -422,7 +426,7 @@ fun OpenGpSettingButtonRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                 if (help.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
@@ -440,9 +444,9 @@ fun OpenGpSettingValueRow(
     value: String
 ) {
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -451,7 +455,7 @@ fun OpenGpSettingValueRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                 if (help.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
@@ -460,7 +464,7 @@ fun OpenGpSettingValueRow(
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
-                color = OpenGpPalette.Dim
+                color = OpenGpPalette.Navy
             )
         }
     }
@@ -487,15 +491,15 @@ fun OpenGpToastOverlay(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         notices.forEach { notice ->
-            val accent = if (notice.kind == NoticeKind.Problem) OpenGpPalette.Red else OpenGpPalette.Blue
+            val bg = if (notice.kind == NoticeKind.Problem) OpenGpPalette.Red else OpenGpPalette.Navy
             Surface(
-                color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.94f),
+                color = bg.copy(alpha = 0.96f),
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, accent),
+                border = BorderStroke(1.dp, OpenGpPalette.InkOnNavy.copy(alpha = 0.25f)),
                 shadowElevation = 6.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -503,12 +507,12 @@ fun OpenGpToastOverlay(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(accent)
+                            .background(OpenGpPalette.InkOnNavy)
                     )
                     Text(
                         text = notice.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = OpenGpPalette.Chalk,
+                        color = OpenGpPalette.InkOnNavy,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )

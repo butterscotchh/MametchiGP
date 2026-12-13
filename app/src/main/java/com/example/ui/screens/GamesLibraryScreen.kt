@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,18 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,11 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +50,6 @@ import com.example.ui.components.ButtonKind
 import com.example.ui.components.OpenGpBigButton
 import com.example.ui.components.OpenGpInfoBox
 import com.example.ui.components.OpenGpPillButton
-import com.example.ui.components.OpenGpSectionHeader
 import com.example.ui.theme.OpenGpPalette
 import com.example.viewmodel.OpenGpUiState
 
@@ -87,6 +78,7 @@ fun GamesLibraryScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Minimal MametchiGP Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -97,11 +89,11 @@ fun GamesLibraryScreen(
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.displaySmall,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.Navy
                     )
                     Text(
                         text = stringResource(R.string.app_tagline),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = OpenGpPalette.Dim
                     )
                 }
@@ -114,29 +106,36 @@ fun GamesLibraryScreen(
             }
         }
 
-        // Game Switcher Cards (GP2 & GP1)
+        // Clean Segmented Game Switcher (GP2 / GP1)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                color = OpenGpPalette.CreamSoft,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, OpenGpPalette.Line),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                GameCatalog.games.forEach { game ->
-                    val isSelected = game.id == state.selectedGameId
-                    val isVerified = state.registeredImages[game.id]?.verified == true
-                    GameSelectorCard(
-                        game = game,
-                        selected = isSelected,
-                        verified = isVerified,
-                        onClick = { onSelectGame(game.id) },
-                        modifier = Modifier.weight(1f)
-                    )
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GameCatalog.games.forEach { game ->
+                        val isSelected = game.id == state.selectedGameId
+                        val isVerified = state.registeredImages[game.id]?.verified == true
+                        GameSegmentPill(
+                            game = game,
+                            selected = isSelected,
+                            verified = isVerified,
+                            onClick = { onSelectGame(game.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
 
-        // Selected Game Hero Showcase
+        // Focused Clean Selected Game Card (No AI preview art)
         item {
-            SelectedGameHeroCard(
+            SelectedGameCard(
                 game = selectedGame,
                 registered = registered,
                 heldCard = state.heldCardName,
@@ -148,13 +147,13 @@ fun GamesLibraryScreen(
             )
         }
 
-        // Disc Verification Progress / Last Inspection Diagnostics
+        // Disc Verification Progress / Last Inspection Diagnostics (shown only when active)
         if (state.isInspectingDisc) {
             item {
                 Surface(
-                    color = OpenGpPalette.Panel,
+                    color = OpenGpPalette.CreamCard,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Blue.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, OpenGpPalette.Navy.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -163,14 +162,14 @@ fun GamesLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = OpenGpPalette.Marquee,
+                            color = OpenGpPalette.Navy,
                             modifier = Modifier.size(22.dp),
                             strokeWidth = 2.5.dp
                         )
                         Text(
-                            text = "Inspecting Triforce disc header & computing main.dol SHA-1...",
+                            text = "Verifying disc header & main.dol SHA-1...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = OpenGpPalette.Chalk
+                            color = OpenGpPalette.Ink
                         )
                     }
                 }
@@ -186,71 +185,20 @@ fun GamesLibraryScreen(
             }
         }
 
-        // Supported Releases & Disc Requirements Reference (from docs/game-files.md)
+        // Discreet single-line legal note
         item {
-            OpenGpSectionHeader(
-                title = "Supported Releases",
-                note = "OpenGP includes no game files. Verify your own .iso, .gcm, or DVD .chd images."
+            Text(
+                text = "MametchiGP includes no game files · Supports GGPE02 & GGPE01 (.iso / .gcm / .chd)",
+                style = MaterialTheme.typography.bodySmall,
+                color = OpenGpPalette.Faint,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
             )
-            Surface(
-                color = OpenGpPalette.Panel,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, OpenGpPalette.Line),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    GameCatalog.games.forEach { game ->
-                        val verified = state.registeredImages[game.id]?.verified == true
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    text = "${game.title} (${game.id})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = OpenGpPalette.Chalk
-                                )
-                                Text(
-                                    text = "Release ${game.supportedRelease} · Built ${game.builtDate} · MEM1 ${game.mem1SizeMb} MiB",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OpenGpPalette.Dim
-                                )
-                                Text(
-                                    text = "main.dol SHA-1: ${game.dolSha1.take(16)}...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OpenGpPalette.Faint
-                                )
-                            }
-                            Surface(
-                                color = if (verified) OpenGpPalette.Green.copy(alpha = 0.16f) else OpenGpPalette.AsphaltDeep,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (verified) OpenGpPalette.Green else OpenGpPalette.Line
-                                )
-                            ) {
-                                Text(
-                                    text = if (verified) "Verified" else "No image",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (verified) OpenGpPalette.Green else OpenGpPalette.Dim,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun GameSelectorCard(
+private fun GameSegmentPill(
     game: ArcadeGameDef,
     selected: Boolean,
     verified: Boolean,
@@ -258,54 +206,49 @@ private fun GameSelectorCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = if (selected) OpenGpPalette.PanelHover else OpenGpPalette.Panel,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) OpenGpPalette.Marquee else OpenGpPalette.Line
-        ),
+        color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
+        shape = RoundedCornerShape(10.dp),
+        border = if (selected) null else BorderStroke(1.dp, OpenGpPalette.Line.copy(alpha = 0.6f)),
         modifier = modifier
             .testTag("select_game_${game.id}")
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = game.shortTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     text = game.id,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) OpenGpPalette.Marquee else OpenGpPalette.Dim
-                )
-                Icon(
-                    imageVector = if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.Album,
-                    contentDescription = null,
-                    tint = if (verified) OpenGpPalette.Green else OpenGpPalette.Faint,
-                    modifier = Modifier.size(16.dp)
+                    color = if (selected) OpenGpPalette.InkOnNavy.copy(alpha = 0.72f) else OpenGpPalette.Dim
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = game.shortTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = OpenGpPalette.Chalk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${game.cupCount} cups · ${game.characterCount} racers",
-                style = MaterialTheme.typography.bodySmall,
-                color = OpenGpPalette.Dim
+            Icon(
+                imageVector = if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.Album,
+                contentDescription = null,
+                tint = when {
+                    verified -> OpenGpPalette.Green
+                    selected -> OpenGpPalette.InkOnNavy.copy(alpha = 0.65f)
+                    else -> OpenGpPalette.Faint
+                },
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
 @Composable
-private fun SelectedGameHeroCard(
+private fun SelectedGameCard(
     game: ArcadeGameDef,
     registered: RegisteredGameImage?,
     heldCard: String,
@@ -315,166 +258,153 @@ private fun SelectedGameHeroCard(
     onRemoveDisc: () -> Unit,
     onOpenCards: () -> Unit
 ) {
+    val isVerified = registered?.verified == true
     Surface(
-        color = OpenGpPalette.AsphaltDeep,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(190.dp)
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Compact metadata & verification badges
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = game.heroImageRes),
-                    contentDescription = stringResource(R.string.desc_game_art),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    OpenGpPalette.AsphaltDeep.copy(alpha = 0.65f),
-                                    OpenGpPalette.AsphaltDeep
-                                )
-                            )
-                        )
-                )
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    color = OpenGpPalette.NavyTint,
+                    shape = RoundedCornerShape(50)
                 ) {
+                    Text(
+                        text = "${game.id} · ${game.ghostEngine}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OpenGpPalette.Navy,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                if (isVerified) {
                     Surface(
-                        color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.86f),
+                        color = OpenGpPalette.Green.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, OpenGpPalette.Line)
+                        border = BorderStroke(1.dp, OpenGpPalette.Green.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = "${game.id} · ${game.ghostEngine} Ghosts",
+                            text = if (registered?.isChd == true) "CHD Verified" else "ISO Verified",
                             style = MaterialTheme.typography.labelSmall,
-                            color = OpenGpPalette.Chalk,
+                            color = OpenGpPalette.Green,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
-                    if (registered?.verified == true) {
-                        Surface(
-                            color = OpenGpPalette.Green.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, OpenGpPalette.Green)
-                        ) {
-                            Text(
-                                text = if (registered.isChd) "CHD Verified" else "ISO Verified",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OpenGpPalette.Green,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
                 }
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
+            }
+
+            // Title & disc file
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = game.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OpenGpPalette.Navy
+                )
+                Text(
+                    text = registered?.displayName ?: "No disc image attached — tap Verify ISO / CHD",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OpenGpPalette.Dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Compact Mario Card chip row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(OpenGpPalette.CreamSoft)
+                    .clickable(onClick = onOpenCards)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = game.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = OpenGpPalette.Chalk
+                    Icon(
+                        imageVector = Icons.Rounded.CreditCard,
+                        contentDescription = null,
+                        tint = OpenGpPalette.Navy,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = registered?.displayName ?: "No disc image attached — preview Triforce I/O or verify an image",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OpenGpPalette.Dim,
+                        text = "Mario Card: ${heldCard.ifBlank { "None" }}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = OpenGpPalette.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(OpenGpPalette.Panel)
-                        .clickable(onClick = onOpenCards)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CreditCard,
-                            contentDescription = null,
-                            tint = OpenGpPalette.Marquee,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Held Mario Card: ${heldCard.ifBlank { "No card" }}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OpenGpPalette.Chalk
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Manage",
                         style = MaterialTheme.typography.labelLarge,
-                        color = OpenGpPalette.Blue
+                        color = OpenGpPalette.Navy
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = OpenGpPalette.Navy,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
 
-                OpenGpBigButton(
-                    label = if (registered?.verified == true) "Play ${game.shortTitle}" else "Launch Cabinet Preview",
-                    kind = ButtonKind.Primary,
-                    testTag = "play_game_button",
-                    onClick = onPlay
+            // Primary Navy CTA
+            OpenGpBigButton(
+                label = if (isVerified) "Play ${game.shortTitle}" else "Launch Cabinet Preview",
+                kind = ButtonKind.Primary,
+                testTag = "play_game_button",
+                onClick = onPlay
+            )
+
+            // Secondary actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OpenGpPillButton(
+                    label = if (registered != null) "Change Disc" else "Verify ISO / CHD",
+                    kind = ButtonKind.Quiet,
+                    testTag = "verify_disc_button",
+                    onClick = onAddDisc,
+                    modifier = Modifier.weight(1f)
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OpenGpPillButton(
-                        label = if (registered != null) "Change Image" else "Verify ISO / CHD",
-                        kind = ButtonKind.Quiet,
-                        testTag = "verify_disc_button",
-                        onClick = onAddDisc,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OpenGpPillButton(
-                        label = "Test Menu",
-                        kind = ButtonKind.Quiet,
-                        testTag = "launch_test_menu_button",
-                        onClick = onTestMenu,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (registered != null) {
-                        IconButton(
-                            onClick = onRemoveDisc,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(OpenGpPalette.Panel)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Remove registered disc image",
-                                tint = OpenGpPalette.Red
-                            )
-                        }
+                OpenGpPillButton(
+                    label = "Test Menu",
+                    kind = ButtonKind.Quiet,
+                    testTag = "launch_test_menu_button",
+                    onClick = onTestMenu,
+                    modifier = Modifier.weight(1f)
+                )
+                if (registered != null) {
+                    IconButton(
+                        onClick = onRemoveDisc,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(OpenGpPalette.CreamSoft)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove registered disc image",
+                            tint = OpenGpPalette.Red
+                        )
                     }
                 }
             }
@@ -488,7 +418,7 @@ private fun DiscInspectionCard(
     onDismiss: () -> Unit
 ) {
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             1.dp,
@@ -507,7 +437,8 @@ private fun DiscInspectionCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = if (inspection.isPlayable) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
@@ -517,7 +448,9 @@ private fun DiscInspectionCard(
                     Text(
                         text = inspection.displayName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 OpenGpPillButton(label = "Dismiss", onClick = onDismiss)
@@ -528,7 +461,7 @@ private fun DiscInspectionCard(
             )
             if (inspection.dolSha1.isNotBlank()) {
                 Text(
-                    text = "Header ID: ${inspection.gameId.ifBlank { "N/A" }} · main.dol SHA-1: ${inspection.dolSha1}",
+                    text = "ID: ${inspection.gameId.ifBlank { "N/A" }} · SHA-1: ${inspection.dolSha1.take(16)}...",
                     style = MaterialTheme.typography.bodySmall,
                     color = OpenGpPalette.Dim
                 )

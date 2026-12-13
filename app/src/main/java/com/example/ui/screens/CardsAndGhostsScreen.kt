@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -43,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.GameCatalog
 import com.example.model.GhostChoice
@@ -121,9 +118,9 @@ fun CardsAndGhostsScreen(
                 GameCatalog.games.forEach { g ->
                     val selected = g.id == game.id
                     Surface(
-                        color = if (selected) OpenGpPalette.Marquee else OpenGpPalette.Panel,
+                        color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, if (selected) OpenGpPalette.Marquee else OpenGpPalette.Line),
+                        border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
@@ -132,7 +129,7 @@ fun CardsAndGhostsScreen(
                         Text(
                             text = "${g.shortTitle} (${g.id})",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) OpenGpPalette.InkOnMarquee else OpenGpPalette.Chalk,
+                            color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         )
                     }
@@ -143,7 +140,7 @@ fun CardsAndGhostsScreen(
         item {
             OpenGpSectionHeader(
                 title = "Mario Cards",
-                note = "Sanwa CRP-1231LR magnetic save cards (3 tracks × 69 bytes). Stored per game in user/cards/${game.id}/."
+                note = "Sanwa magnetic save cards stored per game in user/cards/${game.id}/."
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,7 +196,7 @@ fun CardsAndGhostsScreen(
         item {
             OpenGpSectionHeader(
                 title = "Time Attack Ghosts",
-                note = "${game.shortTitle} races ghosts at ${game.ghostEngine}. Share .bin input recordings across OpenGP."
+                note = "${game.shortTitle} races ghosts at ${game.ghostEngine}. Share .bin recordings across MametchiGP."
             )
             OpenGpSettingChoiceRow(
                 label = "Active Ghost",
@@ -220,7 +217,7 @@ fun CardsAndGhostsScreen(
         if (state.ghosts.isEmpty()) {
             item {
                 OpenGpInfoBox(
-                    "No recorded ${game.ghostEngine} ghosts yet. Complete a Time Attack run in the Cabinet Runtime or import a .bin ghost."
+                    "No recorded ${game.ghostEngine} ghosts yet. Complete a Time Attack run or import a .bin ghost."
                 )
             }
         } else {
@@ -240,8 +237,8 @@ fun CardsAndGhostsScreen(
     renameTarget?.let { oldName ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Rename Mario Card", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Rename Mario Card", color = OpenGpPalette.Navy) },
             text = {
                 OutlinedTextField(
                     value = renameText,
@@ -256,7 +253,7 @@ fun CardsAndGhostsScreen(
                     renameTarget = null
                     if (trimmed.isNotEmpty()) onRenameCard(game.id, oldName, trimmed)
                 }) {
-                    Text("Rename", color = OpenGpPalette.Marquee)
+                    Text("Rename", color = OpenGpPalette.Navy)
                 }
             },
             dismissButton = {
@@ -270,8 +267,8 @@ fun CardsAndGhostsScreen(
     deleteCardTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteCardTarget = null },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Delete \"$target\"?", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Delete \"$target\"?", color = OpenGpPalette.Navy) },
             text = { Text("This deletes the card file from your device storage and cannot be undone.", color = OpenGpPalette.Dim) },
             confirmButton = {
                 TextButton(onClick = {
@@ -301,11 +298,11 @@ private fun MarioCardRow(
     onDelete: () -> Unit
 ) {
     Surface(
-        color = if (isHeld) OpenGpPalette.PanelHover else OpenGpPalette.Panel,
+        color = if (isHeld) OpenGpPalette.NavyTint else OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = if (isHeld) 2.dp else 1.dp,
-            color = if (isHeld) OpenGpPalette.Marquee else OpenGpPalette.Line
+            color = if (isHeld) OpenGpPalette.Navy else OpenGpPalette.Line
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -326,13 +323,13 @@ private fun MarioCardRow(
                     Icon(
                         imageVector = Icons.Rounded.CreditCard,
                         contentDescription = null,
-                        tint = if (isHeld) OpenGpPalette.Marquee else OpenGpPalette.Dim
+                        tint = if (isHeld) OpenGpPalette.Navy else OpenGpPalette.Dim
                     )
                     Column {
                         Text(
                             text = if (card.existsOnDisk) card.name else "${card.name} (blank)",
                             style = MaterialTheme.typography.titleMedium,
-                            color = OpenGpPalette.Chalk
+                            color = OpenGpPalette.Ink
                         )
                         Text(
                             text = when {
@@ -342,20 +339,19 @@ private fun MarioCardRow(
                                 else -> "Saved card · ${card.sizeBytes} bytes"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isHeld) OpenGpPalette.Marquee else OpenGpPalette.Dim
+                            color = if (isHeld) OpenGpPalette.Navy else OpenGpPalette.Dim
                         )
                     }
                 }
                 if (isHeld) {
                     Surface(
-                        color = OpenGpPalette.Marquee.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, OpenGpPalette.Marquee)
+                        color = OpenGpPalette.Navy,
+                        shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             text = "Held",
                             style = MaterialTheme.typography.labelSmall,
-                            color = OpenGpPalette.Marquee,
+                            color = OpenGpPalette.InkOnNavy,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -364,7 +360,7 @@ private fun MarioCardRow(
 
             if (card.existsOnDisk) {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep,
+                    color = OpenGpPalette.CreamSoft,
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -385,7 +381,7 @@ private fun MarioCardRow(
                     OpenGpPillButton(label = "Format Now", onClick = onDispense)
                 } else {
                     IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = "Rename card", tint = OpenGpPalette.Chalk)
+                        Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = "Rename card", tint = OpenGpPalette.Navy)
                     }
                     IconButton(onClick = onExport, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = "Export card", tint = OpenGpPalette.Blue)
@@ -406,7 +402,7 @@ private fun GhostRunRow(
     onDelete: () -> Unit
 ) {
     Surface(
-        color = OpenGpPalette.Panel,
+        color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
@@ -421,9 +417,9 @@ private fun GhostRunRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Rounded.Timer, contentDescription = null, tint = OpenGpPalette.Blue)
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = OpenGpPalette.Navy)
                 Column {
-                    Text(ghost.courseName, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                    Text(ghost.courseName, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
                     Text(
                         "${ghost.formattedTime} · ${ghost.characterName} · ${ghost.frameCount} frames",
                         style = MaterialTheme.typography.bodySmall,
@@ -433,7 +429,7 @@ private fun GhostRunRow(
             }
             Row {
                 IconButton(onClick = onExport, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.FileDownload, contentDescription = "Export ghost", tint = OpenGpPalette.Blue)
+                    Icon(Icons.Rounded.FileDownload, contentDescription = "Export ghost", tint = OpenGpPalette.Navy)
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ghost", tint = OpenGpPalette.Red)

@@ -1,0 +1,311 @@
+package org.dolphinemu.dolphinemu.opengp.bridge
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.KeyEvent
+import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.dolphinemu.dolphinemu.NativeLibrary
+import org.dolphinemu.dolphinemu.activities.EmulationActivity
+import org.dolphinemu.dolphinemu.features.input.model.ControllerInterface
+import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
+import org.dolphinemu.dolphinemu.features.input.model.MappingCommon
+import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedController
+import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
+import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
+import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
+import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
+import org.dolphinemu.dolphinemu.opengp.model.AspectRatio
+import org.dolphinemu.dolphinemu.opengp.model.CabinetControl
+import org.dolphinemu.dolphinemu.opengp.model.ControlsConfig
+import org.dolphinemu.dolphinemu.opengp.model.GraphicsApi
+import org.dolphinemu.dolphinemu.opengp.model.OpenGpSettings
+import org.dolphinemu.dolphinemu.opengp.model.SegabootStatus
+import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import java.io.File
+
+/**
+ * Bridges OpenGP settings, Triforce AM Baseboard (SP1 = 6, SIDevice0 = 11),
+ * segaboot.gcm BIOS import, and real-time InputOverrider / KeyEvent controls
+ * directly to Dolphin's native core.
+ */
+object DolphinTriforceBridge {
+    const val SERIAL_PORT_AM_BASEBOARD = 6
+    const val SI_DEVICE_TRIFORCE_BASEBOARD = 11
+    const val EXTRA_OPENGP_TEST_MENU = "OpenGpTestMenu"
+
+    fun getTriforceDirectory(context: Context): File {
+        val baseDir = if (DirectoryInitialization.areDolphinDirectoriesReady()) {
+            File(DirectoryInitialization.getUserDirectory())
+        } else {
+            DirectoryInitialization.getUserDirectoryPath(context) ?: context.filesDir
+        }
+        return File(baseDir, "Triforce").apply { mkdirs() }
+    }
+
+    fun getSegabootFile(context: Context): File = File(getTriforceDirectory(context), "segaboot.gcm")
+
+    fun inspectSegabootStatus(context: Context): SegabootStatus {
+        val file = getSegabootFile(context)
+        val exists = file.exists() && file.isFile && file.length() >= 64 * 1024L
+        return SegabootStatus(
+            installed = exists,
+            path = file.absolutePath,
+            sizeBytes = if (file.exists()) file.length() else 0L
+        )
+    }
+
+    suspend fun importSegaboot(context: Context, uri: Uri): Result<SegabootStatus> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val target = getSegabootFile(context)
+                val temp = File(target.parentFile, "segaboot.tmp")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    temp.outputStream().use { out ->
+                        input.copyTo(out, bufferSize = 64 * 1024)
+                    }
+                } ?: error("Could not read selected segaboot.gcm file.")
+
+                val bytes = temp.length()
+                if (bytes < 64 * 1024L || bytes > 64L * 1024L * 1024L) {
+                    temp.delete()
+                    error("Invalid segaboot.gcm size ($bytes bytes). Expected Triforce IPL BIOS (~16 MiB).")
+                }
+                if (target.exists()) target.delete()
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+                inspectSegabootStatus(context)
+            }
+        }
+
+    /**
+     * Applies Triforce hardware configuration, OpenGP video/audio settings, and
+     * offline safeguards to Dolphin's active native INI config.
+     */
+    fun applySettingsToDolphin(
+        settings: OpenGpSettings,
+        controls: ControlsConfig,
+        showFpsOverlay: Boolean
+    ) {
+        if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
+
+        runCatching {
+            // Core Triforce AM Baseboard configuration
+            IntSetting.MAIN_SERIAL_PORT_1.setInt(NativeConfig.LAYER_BASE, SERIAL_PORT_AM_BASEBOARD)
+            IntSetting.MAIN_SI_DEVICE_0.setInt(NativeConfig.LAYER_BASE, SI_DEVICE_TRIFORCE_BASEBOARD)
+            IntSetting.MAIN_SI_DEVICE_1.setInt(NativeConfig.LAYER_BASE, 0)
+            IntSetting.MAIN_SI_DEVICE_2.setInt(NativeConfig.LAYER_BASE, 0)
+            IntSetting.MAIN_SI_DEVICE_3.setInt(NativeConfig.LAYER_BASE, 0)
+            BooleanSetting.MAIN_SKIP_IPL.setBoolean(NativeConfig.LAYER_BASE, true)
+            // Force Dolphin Triforce core networking to loopback offline
+            StringSetting.MAIN_TRIFORCE_IP_REDIRECTIONS.setString(
+                NativeConfig.LAYER_BASE,
+                "0.0.0.0/0=127.0.0.1"
+            )
+            BooleanSetting.MAIN_ENABLE_CHEATS.setBoolean(NativeConfig.LAYER_BASE, true)
+            BooleanSetting.MAIN_ADAPTER_RUMBLE_0.setBoolean(
+                NativeConfig.LAYER_BASE,
+                controls.forceFeedbackPercent > 0
+            )
+            IntSetting.MAIN_AUDIO_VOLUME.setInt(NativeConfig.LAYER_BASE, settings.volume)
+
+            // Disable Dolphin's default XML overlay in favor of OpenGP's 13-control arcade deck
+            BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(NativeConfig.LAYER_BASE, false)
+
+            // Force Dolphin core telemetry & RetroAchievements offline
+            BooleanSetting.MAIN_ANALYTICS_ENABLED.setBoolean(NativeConfig.LAYER_BASE, false)
+            BooleanSetting.MAIN_ANALYTICS_PERMISSION_ASKED.setBoolean(NativeConfig.LAYER_BASE, true)
+            BooleanSetting.ACHIEVEMENTS_ENABLED.setBoolean(NativeConfig.LAYER_BASE, false)
+
+            // Graphics backend (only editable when emulation isn't running)
+            if (NativeLibrary.IsUninitialized()) {
+                val backend = when (settings.graphicsApi) {
+                    GraphicsApi.OpenGLES -> "OGL"
+                    GraphicsApi.Vulkan, GraphicsApi.Auto -> "Vulkan"
+                }
+                StringSetting.MAIN_GFX_BACKEND.setString(NativeConfig.LAYER_BASE, backend)
+            }
+
+            // Runtime-safe graphics tweaks
+            val dolphinAspect = when (settings.aspect) {
+                AspectRatio.Auto -> 0
+                AspectRatio.Wide16x9, AspectRatio.Wide16x10 -> 1
+                AspectRatio.Original -> 2
+                AspectRatio.Wide21x9 -> 3
+            }
+            IntSetting.GFX_ASPECT_RATIO.setInt(NativeConfig.LAYER_BASE, dolphinAspect)
+            IntSetting.GFX_EFB_SCALE.setInt(
+                NativeConfig.LAYER_BASE,
+                if (settings.internalResolutionScale <= 0) 1 else settings.internalResolutionScale
+            )
+            BooleanSetting.GFX_VSYNC.setBoolean(NativeConfig.LAYER_BASE, settings.vsync)
+            BooleanSetting.GFX_SHOW_FPS.setBoolean(NativeConfig.LAYER_BASE, showFpsOverlay)
+            BooleanSetting.GFX_SHOW_FTIMES.setBoolean(NativeConfig.LAYER_BASE, showFpsOverlay)
+
+            NativeConfig.save(NativeConfig.LAYER_BASE)
+        }
+    }
+
+    /**
+     * Ensures Triforce Coin / Service / Test controls on GCPad 0 have keyboard & button fallbacks
+     * configured in Dolphin's input profile if currently blank.
+     */
+    fun ensureTriforceControllerBindings() {
+        if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
+        runCatching {
+            val gcPad = EmulatedController.getGcPad(0)
+            val groupCount = gcPad.getGroupCount()
+            var changed = false
+            for (g in 0 until groupCount) {
+                val group = gcPad.getGroup(g)
+                val ctrlCount = group.getControlCount()
+                for (c in 0 until ctrlCount) {
+                    val control = group.getControl(c)
+                    val name = control.getUiName().lowercase()
+                    val ref = control.getControlReference()
+                    if (ref.isInput() && ref.getExpression().isBlank()) {
+                        val fallbackExpr = when {
+                            name.contains("coin") -> "`KEYCODE_5` | `KEYCODE_C` | `BUTTON_SELECT`"
+                            name.contains("service") -> "`KEYCODE_F1`"
+                            name.contains("test") -> "`KEYCODE_F2`"
+                            else -> null
+                        }
+                        if (fallbackExpr != null) {
+                            ref.setExpression(fallbackExpr)
+                            gcPad.updateSingleControlReference(ref)
+                            changed = true
+                        }
+                    }
+                }
+            }
+            if (changed) {
+                MappingCommon.save()
+            }
+        }
+    }
+
+    fun launchGame(
+        activity: FragmentActivity,
+        gamePathOrUri: String,
+        settings: OpenGpSettings,
+        controls: ControlsConfig,
+        showFpsOverlay: Boolean,
+        testMenuMode: Boolean = false
+    ) {
+        applySettingsToDolphin(settings, controls, showFpsOverlay)
+        ensureTriforceControllerBindings()
+        val intent = Intent(activity, EmulationActivity::class.java).apply {
+            putExtra(EmulationActivity.EXTRA_SELECTED_GAMES, arrayOf(gamePathOrUri))
+            putExtra(EmulationActivity.EXTRA_RIIVOLUTION, false)
+            putExtra(EXTRA_OPENGP_TEST_MENU, testMenuMode)
+        }
+        activity.startActivity(intent)
+    }
+
+    fun registerInputOverride() {
+        runCatching {
+            InputOverrider.registerGameCube(0)
+        }
+    }
+
+    fun unregisterInputOverride() {
+        runCatching {
+            InputOverrider.unregisterGameCube(0)
+        }
+    }
+
+    fun sendAnalogState(steer: Float, gas: Float, brake: Float) {
+        if (!NativeLibrary.IsRunning()) return
+        val clampedSteer = steer.coerceIn(-1f, 1f).toDouble()
+        val clampedGas = gas.coerceIn(0f, 1f).toDouble()
+        val clampedBrake = brake.coerceIn(0f, 1f).toDouble()
+        runCatching {
+            InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_MAIN_STICK_X, clampedSteer)
+            InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_MAIN_STICK_Y, 0.0)
+            InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_R_ANALOG, clampedGas)
+            InputOverrider.setControlState(
+                0,
+                InputOverrider.ControlId.GCPAD_R_DIGITAL,
+                if (clampedGas > 0.25) 1.0 else 0.0
+            )
+            InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_L_ANALOG, clampedBrake)
+            InputOverrider.setControlState(
+                0,
+                InputOverrider.ControlId.GCPAD_L_DIGITAL,
+                if (clampedBrake > 0.25) 1.0 else 0.0
+            )
+        }
+    }
+
+    fun setDigitalButton(control: CabinetControl, pressed: Boolean) {
+        if (!NativeLibrary.IsRunning()) return
+        val value = if (pressed) 1.0 else 0.0
+        runCatching {
+            when (control) {
+                CabinetControl.Item -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_A_BUTTON, value)
+                CabinetControl.Cancel -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_B_BUTTON, value)
+                CabinetControl.Start -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_START_BUTTON, value)
+                CabinetControl.SteerLeft -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_DPAD_LEFT, value)
+                CabinetControl.SteerRight -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_DPAD_RIGHT, value)
+                CabinetControl.Coin -> {
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_Z_BUTTON, value)
+                    dispatchSyntheticKey(KeyEvent.KEYCODE_5, pressed)
+                }
+                CabinetControl.Service -> {
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_X_BUTTON, value)
+                    dispatchSyntheticKey(KeyEvent.KEYCODE_F1, pressed)
+                }
+                CabinetControl.Test -> {
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_Y_BUTTON, value)
+                    dispatchSyntheticKey(KeyEvent.KEYCODE_F2, pressed)
+                }
+                CabinetControl.Gas -> {
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_R_ANALOG, value)
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_R_DIGITAL, value)
+                }
+                CabinetControl.Brake -> {
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_L_ANALOG, value)
+                    InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_L_DIGITAL, value)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun dispatchSyntheticKey(keyCode: Int, pressed: Boolean) {
+        val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+        ControllerInterface.dispatchKeyEvent(KeyEvent(action, keyCode))
+    }
+
+    fun triggerHapticPulse(context: Context, forceFeedbackPercent: Int, strong: Boolean = false) {
+        if (forceFeedbackPercent <= 0) return
+        val durationMs = if (strong) 40L else 18L
+        val amplitude = ((forceFeedbackPercent / 200f) * if (strong) 220f else 110f)
+            .toInt()
+            .coerceIn(1, 255)
+        runCatching {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(durationMs)
+                }
+            }
+        }
+    }
+}

@@ -190,7 +190,7 @@ object DiscVerifier {
                         dolSha1 = sha1,
                         detectedRelease = "",
                         detectedBuilt = "",
-                        message = "Game ID \"$rawId\" is not supported. OpenGP supports GGPE01 (Mario Kart Arcade GP) and GGPE02 (Mario Kart Arcade GP 2)."
+                        message = "Game ID \"$rawId\" is not supported. MametchiGP supports GGPE01 (Mario Kart Arcade GP) and GGPE02 (Mario Kart Arcade GP 2)."
                     )
                 }
             } catch (e: Exception) {

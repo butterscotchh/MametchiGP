@@ -1,8 +1,5 @@
 package com.example.model
 
-import androidx.annotation.DrawableRes
-import com.example.R
-
 data class CharacterDef(
     val id: Int,
     val name: String,
@@ -35,8 +32,7 @@ data class ArcadeGameDef(
     val ghostEngine: String,
     val mem1SizeMb: Int,
     val characterCount: Int,
-    val cupCount: Int,
-    @DrawableRes val heroImageRes: Int
+    val cupCount: Int
 )
 
 object GameCatalog {
@@ -140,12 +136,11 @@ object GameCatalog {
             releaseTag = "MK2100-4-NA-",
             supportedRelease = "MK2100-4-NA-MPR0-A36",
             builtDate = "2007-02-06",
-            executableName = "opengp-mkgp2",
+            executableName = "mametchigp-mkgp2",
             ghostEngine = "150cc",
             mem1SizeMb = 48,
             characterCount = 13,
-            cupCount = 8,
-            heroImageRes = R.drawable.img_hero_mkgp2
+            cupCount = 8
         ),
         ArcadeGameDef(
             id = "GGPE01",
@@ -155,12 +150,11 @@ object GameCatalog {
             releaseTag = "MKA3",
             supportedRelease = "MKA3B8",
             builtDate = "2006-02-08",
-            executableName = "opengp-mkgp1",
+            executableName = "mametchigp-mkgp1",
             ghostEngine = "50cc",
             mem1SizeMb = 24,
             characterCount = 11,
-            cupCount = 6,
-            heroImageRes = R.drawable.img_hero_mkgp1
+            cupCount = 6
         )
     )
 

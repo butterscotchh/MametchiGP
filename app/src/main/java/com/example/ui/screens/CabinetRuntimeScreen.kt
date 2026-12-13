@@ -149,7 +149,6 @@ fun CabinetRuntimeScreen(
     var keyLeft by remember { mutableStateOf(false) }
     var keyRight by remember { mutableStateOf(false) }
 
-    // Optional accelerometer tilt steering
     val context = LocalContext.current
     DisposableEffect(state.controls.gyroSteeringEnabled) {
         if (!state.controls.gyroSteeringEnabled) {
@@ -212,7 +211,7 @@ fun CabinetRuntimeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(OpenGpPalette.HudDark)
             .safeDrawingPadding()
             .onPreviewKeyEvent { ev ->
                 val isDown = ev.type == KeyEventType.KeyDown
@@ -284,11 +283,11 @@ fun CabinetRuntimeScreen(
             }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Cabinet Bar
+            // Top Cabinet Bar (Biru Tua / Navy bar)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(OpenGpPalette.AsphaltDeep)
+                    .background(OpenGpPalette.Navy)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -297,12 +296,12 @@ fun CabinetRuntimeScreen(
                     Text(
                         text = "${rt.game.title} · ${rt.scene.label}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.InkOnNavy
                     )
                     Text(
                         text = rt.statusBanner,
                         style = MaterialTheme.typography.bodySmall,
-                        color = OpenGpPalette.Dim
+                        color = OpenGpPalette.HudDim
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -313,7 +312,7 @@ fun CabinetRuntimeScreen(
                         Icon(
                             imageVector = if (rt.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                             contentDescription = if (rt.paused) "Resume cabinet" else "Pause cabinet",
-                            tint = if (rt.paused) OpenGpPalette.Marquee else OpenGpPalette.Dim
+                            tint = if (rt.paused) OpenGpPalette.HudMarquee else OpenGpPalette.HudDim
                         )
                     }
                     IconButton(
@@ -323,7 +322,7 @@ fun CabinetRuntimeScreen(
                         Icon(
                             imageVector = Icons.Rounded.Speed,
                             contentDescription = "Toggle performance overlay",
-                            tint = if (state.profilerOverlay) OpenGpPalette.Marquee else OpenGpPalette.Dim
+                            tint = if (state.profilerOverlay) OpenGpPalette.HudMarquee else OpenGpPalette.HudDim
                         )
                     }
                     IconButton(
@@ -334,8 +333,8 @@ fun CabinetRuntimeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Open in-game menu",
-                            tint = OpenGpPalette.Chalk
+                            contentDescription = "Open MametchiGP pause menu",
+                            tint = OpenGpPalette.InkOnNavy
                         )
                     }
                 }
@@ -361,7 +360,7 @@ fun CabinetRuntimeScreen(
                         .fillMaxHeight()
                         .aspectRatio(targetRatio, matchHeightConstraintsFirst = true)
                         .clip(RoundedCornerShape(4.dp))
-                        .border(1.dp, OpenGpPalette.Line)
+                        .border(1.dp, OpenGpPalette.HudLine)
                 ) {
                     ArcadeViewportCanvas(
                         rt = rt,
@@ -374,15 +373,15 @@ fun CabinetRuntimeScreen(
 
                     if (rt.paused && menuScreen == InGameOverlayScreen.None) {
                         Surface(
-                            color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.85f),
+                            color = OpenGpPalette.Navy.copy(alpha = 0.90f),
                             shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, OpenGpPalette.Marquee),
+                            border = BorderStroke(1.dp, OpenGpPalette.Cream),
                             modifier = Modifier.align(Alignment.Center)
                         ) {
                             Text(
                                 text = "PAUSED",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = OpenGpPalette.Marquee,
+                                color = OpenGpPalette.InkOnNavy,
                                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                             )
                         }
@@ -433,16 +432,16 @@ fun CabinetRuntimeScreen(
             )
         }
 
-        // In-Game Pause Card & Settings Overlay
+        // Cream & Navy Pause Card & Settings Overlay
         if (menuScreen == InGameOverlayScreen.Card) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(OpenGpPalette.AsphaltDeep.copy(alpha = 0.72f)),
+                    .background(OpenGpPalette.Navy.copy(alpha = 0.65f)),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.96f),
+                    color = OpenGpPalette.CreamCard,
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, OpenGpPalette.Line),
                     modifier = Modifier
@@ -453,7 +452,7 @@ fun CabinetRuntimeScreen(
                         modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(rt.game.title, style = MaterialTheme.typography.titleLarge, color = OpenGpPalette.Chalk)
+                        Text(rt.game.title, style = MaterialTheme.typography.titleLarge, color = OpenGpPalette.Navy)
                         Text(
                             text = if (rt.paused) "Paused" else "Running",
                             style = MaterialTheme.typography.bodyMedium,
@@ -491,7 +490,7 @@ fun CabinetRuntimeScreen(
             }
         } else if (menuScreen == InGameOverlayScreen.Settings) {
             Surface(
-                color = OpenGpPalette.Asphalt,
+                color = OpenGpPalette.Cream,
                 modifier = Modifier.fillMaxSize()
             ) {
                 SettingsPagesScreen(
@@ -513,8 +512,8 @@ fun CabinetRuntimeScreen(
     if (confirmAction == InGameConfirm.TestMenu) {
         AlertDialog(
             onDismissRequest = { confirmAction = InGameConfirm.None },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Open the test menu?", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Open the test menu?", color = OpenGpPalette.Navy) },
             text = { Text("The cabinet switches into the operator's test menu.", color = OpenGpPalette.Dim) },
             confirmButton = {
                 TextButton(onClick = {
@@ -523,7 +522,7 @@ fun CabinetRuntimeScreen(
                     manualPaused = false
                     onOpenTestMenu()
                 }) {
-                    Text("Test menu", color = OpenGpPalette.Marquee)
+                    Text("Test menu", color = OpenGpPalette.Navy)
                 }
             },
             dismissButton = {
@@ -535,8 +534,8 @@ fun CabinetRuntimeScreen(
     } else if (confirmAction == InGameConfirm.Quit) {
         AlertDialog(
             onDismissRequest = { confirmAction = InGameConfirm.None },
-            containerColor = OpenGpPalette.Panel,
-            title = { Text("Quit ${rt.game.title}?", color = OpenGpPalette.Chalk) },
+            containerColor = OpenGpPalette.CreamCard,
+            title = { Text("Quit ${rt.game.title}?", color = OpenGpPalette.Navy) },
             text = { Text("Your settings are saved. A race in progress ends, and the cabinet closes.", color = OpenGpPalette.Dim) },
             confirmButton = {
                 TextButton(onClick = {
@@ -571,29 +570,25 @@ private fun ArcadeViewportCanvas(
     val currentChar = chars.getOrNull(rt.selectedCharIdx) ?: chars.first()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Dynamic 3D-style road perspective Canvas
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val horizon = h * 0.42f
 
-            // Sky
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(OpenGpPalette.AsphaltDeep, Color(0xFF1F365C), Color(0xFF2E5485)),
+                    colors = listOf(OpenGpPalette.Navy, Color(0xFF1F3B68), Color(0xFF2E5485)),
                     startY = 0f,
                     endY = horizon
                 ),
                 size = Size(w, horizon)
             )
-            // Ground
             drawRect(
                 color = Color(0xFF16241B),
                 topLeft = Offset(0f, horizon),
                 size = Size(w, h - horizon)
             )
 
-            // Perspective road curving with steering & scrolling with distanceProgress
             val curveOffset = rt.steerInput * w * 0.16f
             val roadTopW = w * 0.14f
             val roadBotW = w * 0.86f
@@ -604,9 +599,8 @@ private fun ArcadeViewportCanvas(
                 lineTo(w * 0.5f - roadBotW * 0.5f, h)
                 close()
             }
-            drawPath(roadPath, color = OpenGpPalette.Asphalt)
+            drawPath(roadPath, color = OpenGpPalette.HudPanel)
 
-            // Animated dashed center line
             val stripePhase = (rt.distanceProgress * 24f) % 1f
             for (i in 0 until 8) {
                 val t0 = ((i + stripePhase) / 8f).coerceIn(0f, 1f)
@@ -616,14 +610,13 @@ private fun ArcadeViewportCanvas(
                 val cx0 = w * 0.5f + curveOffset * (1f - t0 * t0)
                 val cx1 = w * 0.5f + curveOffset * (1f - t1 * t1)
                 drawLine(
-                    color = OpenGpPalette.Marquee.copy(alpha = 0.85f),
+                    color = OpenGpPalette.HudMarquee.copy(alpha = 0.85f),
                     start = Offset(cx0, y0),
                     end = Offset(cx1, y1),
                     strokeWidth = (2f + t1 * 6f)
                 )
             }
 
-            // Kart silhouette at bottom center
             val kartX = w * 0.5f + rt.steerInput * 28f
             val kartY = h * 0.84f
             drawOval(
@@ -637,10 +630,9 @@ private fun ArcadeViewportCanvas(
                 size = Size(56f, 30f),
                 cornerRadius = CornerRadius(10f, 10f)
             )
-            drawCircle(color = OpenGpPalette.Marquee, radius = 10f, center = Offset(kartX, kartY - 14f))
+            drawCircle(color = OpenGpPalette.HudMarquee, radius = 10f, center = Offset(kartX, kartY - 14f))
         }
 
-        // Scene-specific Triforce cabinet HUD overlays
         when (rt.scene) {
             CabinetScene.Attract -> {
                 Column(
@@ -653,21 +645,21 @@ private fun ArcadeViewportCanvas(
                     Text(
                         text = rt.game.title.uppercase(),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = OpenGpPalette.Marquee
+                        color = OpenGpPalette.HudMarquee
                     )
                     Text(
                         text = if (rt.freePlay) "FREE PLAY — PRESS START OR ITEM" else "INSERT COIN (${rt.credits} CREDITS)",
                         style = MaterialTheme.typography.labelLarge,
-                        color = OpenGpPalette.Chalk
+                        color = OpenGpPalette.HudInk
                     )
                 }
             }
 
             CabinetScene.CardPrompt -> {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.9f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.9f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Marquee),
+                    border = BorderStroke(1.dp, OpenGpPalette.HudMarquee),
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
                 ) {
                     Column(
@@ -675,13 +667,13 @@ private fun ArcadeViewportCanvas(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("SANWA CRP-1231LR CARD READER", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.Marquee)
+                        Text("SANWA CRP-1231LR CARD READER", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.HudMarquee)
                         Text(
                             text = if (heldCardName.isNotBlank()) "Mario Card Inserted: $heldCardName" else "No Mario Card Selected",
                             style = MaterialTheme.typography.titleMedium,
-                            color = OpenGpPalette.Chalk
+                            color = OpenGpPalette.HudInk
                         )
-                        Text("Press START or ITEM to continue", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                        Text("Press START or ITEM to continue", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudDim)
                     }
                 }
             }
@@ -689,9 +681,9 @@ private fun ArcadeViewportCanvas(
             CabinetScene.CameraPhoto -> {
                 val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.92f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Blue),
+                    border = BorderStroke(1.dp, OpenGpPalette.HudLine),
                     modifier = Modifier.align(Alignment.Center).padding(12.dp)
                 ) {
                     Column(
@@ -699,13 +691,13 @@ private fun ArcadeViewportCanvas(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("NamCam2 — Align your face within the frame!", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                        Text("NamCam2 — Align your face within the frame!", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.HudInk)
                         Box(
                             modifier = Modifier
                                 .width(180.dp)
                                 .aspectRatio(4f / 3f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .border(2.dp, OpenGpPalette.Marquee, RoundedCornerShape(8.dp))
+                                .border(2.dp, OpenGpPalette.HudMarquee, RoundedCornerShape(8.dp))
                         ) {
                             when {
                                 settings.camera == CameraSource.DeviceCamera && hasPerm -> {
@@ -719,24 +711,24 @@ private fun ArcadeViewportCanvas(
                                 }
                                 else -> {
                                     Box(
-                                        modifier = Modifier.fillMaxSize().background(OpenGpPalette.Panel),
+                                        modifier = Modifier.fillMaxSize().background(OpenGpPalette.HudPanel),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Camera Off", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                                        Text("Camera Off", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudDim)
                                     }
                                 }
                             }
                         }
-                        Text("Press ITEM or START to snap photo", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Marquee)
+                        Text("Press ITEM or START to snap photo", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudMarquee)
                     }
                 }
             }
 
             CabinetScene.CourseSelect -> {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.92f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    border = BorderStroke(1.dp, OpenGpPalette.HudLine),
                     modifier = Modifier.align(Alignment.Center).padding(12.dp)
                 ) {
                     Column(
@@ -744,18 +736,18 @@ private fun ArcadeViewportCanvas(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("RACER & COURSE SELECT", style = MaterialTheme.typography.labelLarge, color = OpenGpPalette.Marquee)
+                        Text("RACER & COURSE SELECT", style = MaterialTheme.typography.labelLarge, color = OpenGpPalette.HudMarquee)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OpenGpPillButton(label = "<", onClick = { onCycleCharacter(-1) })
-                            Text(currentChar.name, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                            Text(currentChar.name, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.HudInk)
                             OpenGpPillButton(label = ">", onClick = { onCycleCharacter(1) })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OpenGpPillButton(label = "<", onClick = { onCycleCourse(-1) })
-                            Text(currentCourse.name, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Blue)
+                            Text(currentCourse.name, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.HudMarquee)
                             OpenGpPillButton(label = ">", onClick = { onCycleCourse(1) })
                         }
-                        Text("Press START or ITEM to start race", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                        Text("Press START or ITEM to start race", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudDim)
                     }
                 }
             }
@@ -770,23 +762,23 @@ private fun ArcadeViewportCanvas(
                     verticalAlignment = Alignment.Top
                 ) {
                     Surface(
-                        color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.78f),
+                        color = OpenGpPalette.HudDark.copy(alpha = 0.80f),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                            Text("${currentCourse.name} · ${currentChar.name}", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.Marquee)
-                            Text("LAP ${rt.lap}/${rt.totalLaps} · ${formatRaceTime(rt.raceElapsedMs)}", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
+                            Text("${currentCourse.name} · ${currentChar.name}", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.HudMarquee)
+                            Text("LAP ${rt.lap}/${rt.totalLaps} · ${formatRaceTime(rt.raceElapsedMs)}", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.HudInk)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.78f),
+                            color = OpenGpPalette.HudDark.copy(alpha = 0.80f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
                                 text = "Item: ${rt.itemHeld}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = OpenGpPalette.Blue,
+                                color = OpenGpPalette.HudInk,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -799,7 +791,7 @@ private fun ArcadeViewportCanvas(
                     }
                 }
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.8f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.82f),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -808,7 +800,7 @@ private fun ArcadeViewportCanvas(
                     Text(
                         text = "${rt.speedKmh.toInt()} km/h",
                         style = MaterialTheme.typography.titleLarge,
-                        color = OpenGpPalette.Marquee,
+                        color = OpenGpPalette.HudMarquee,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -816,9 +808,9 @@ private fun ArcadeViewportCanvas(
 
             CabinetScene.TimeAttackFinish -> {
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.94f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.94f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Marquee),
+                    border = BorderStroke(1.dp, OpenGpPalette.HudMarquee),
                     modifier = Modifier.align(Alignment.Center).padding(14.dp)
                 ) {
                     Column(
@@ -826,10 +818,10 @@ private fun ArcadeViewportCanvas(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("TIME ATTACK FINISH!", style = MaterialTheme.typography.titleLarge, color = OpenGpPalette.Marquee)
-                        Text("${currentCourse.name} · ${formatRaceTime(rt.raceElapsedMs.coerceAtLeast(48_250L))}", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Chalk)
-                        Text("Ghost saved locally in user/ghosts/${rt.game.id}/", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Green)
-                        Text("Press START to race again", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                        Text("TIME ATTACK FINISH!", style = MaterialTheme.typography.titleLarge, color = OpenGpPalette.HudMarquee)
+                        Text("${currentCourse.name} · ${formatRaceTime(rt.raceElapsedMs.coerceAtLeast(48_250L))}", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.HudInk)
+                        Text("Ghost saved locally in user/ghosts/${rt.game.id}/", style = MaterialTheme.typography.bodySmall, color = Color(0xFF4CD98C))
+                        Text("Press START to race again", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudDim)
                     }
                 }
             }
@@ -842,26 +834,26 @@ private fun ArcadeViewportCanvas(
                     "4. MARIO CARD READER: SANWA CRP-1231LR (${if (heldCardName.isBlank()) "EMPTY" else heldCardName})"
                 )
                 Surface(
-                    color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.96f),
+                    color = OpenGpPalette.HudDark.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Green),
+                    border = BorderStroke(1.dp, Color(0xFF4CD98C)),
                     modifier = Modifier.align(Alignment.Center).padding(14.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("TRIFORCE OPERATOR TEST MENU", style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Green)
+                        Text("TRIFORCE OPERATOR TEST MENU", style = MaterialTheme.typography.titleMedium, color = Color(0xFF4CD98C))
                         menuItems.forEachIndexed { idx, line ->
                             val selected = idx == rt.testMenuItemIndex
                             Text(
                                 text = (if (selected) "> " else "  ") + line,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (selected) OpenGpPalette.Marquee else OpenGpPalette.Chalk
+                                color = if (selected) OpenGpPalette.HudMarquee else OpenGpPalette.HudInk
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("SERVICE: Move cursor · TEST or START: Exit test menu", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                        Text("SERVICE: Move cursor · TEST or START: Exit test menu", style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.HudDim)
                     }
                 }
             }
@@ -898,15 +890,14 @@ private fun CabinetTouchDeck(
     val brakePressed by brakeInteraction.collectIsPressedAsState()
 
     Surface(
-        color = OpenGpPalette.AsphaltDeep,
-        border = BorderStroke(1.dp, OpenGpPalette.Line),
+        color = OpenGpPalette.Navy,
+        border = BorderStroke(1.dp, OpenGpPalette.HudLine),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Arcade System & Operator Button Bar (Coin, Start, Service, Test, Pause, FPS, Mode)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -954,7 +945,6 @@ private fun CabinetTouchDeck(
                 )
             }
 
-            // Primary Driving Deck: Left-hand Steering + Center Actions + Right-hand Pedals
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isTabletWide = maxWidth >= 600.dp
                 val pedalWidth = if (isTabletWide) 88.dp else 64.dp
@@ -966,7 +956,6 @@ private fun CabinetTouchDeck(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Steering Controls
                     if (touchLayout == TouchControlLayout.ArcadeButtons) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             HoldPadButton(
@@ -974,7 +963,7 @@ private fun CabinetTouchDeck(
                                 subLabel = "LEFT",
                                 pressed = steerLeftPressed,
                                 interactionSource = steerLeftInteraction,
-                                accentColor = OpenGpPalette.Blue,
+                                accentColor = OpenGpPalette.HudMarquee,
                                 modifier = Modifier
                                     .width(steerBtnWidth)
                                     .height(controlHeight)
@@ -985,7 +974,7 @@ private fun CabinetTouchDeck(
                                 subLabel = "RIGHT",
                                 pressed = steerRightPressed,
                                 interactionSource = steerRightInteraction,
-                                accentColor = OpenGpPalette.Blue,
+                                accentColor = OpenGpPalette.HudMarquee,
                                 modifier = Modifier
                                     .width(steerBtnWidth)
                                     .height(controlHeight)
@@ -997,8 +986,8 @@ private fun CabinetTouchDeck(
                             modifier = Modifier
                                 .size(controlHeight + 12.dp)
                                 .clip(CircleShape)
-                                .background(OpenGpPalette.Panel)
-                                .border(2.dp, OpenGpPalette.Line, CircleShape)
+                                .background(OpenGpPalette.HudPanel)
+                                .border(2.dp, OpenGpPalette.HudLine, CircleShape)
                                 .pointerInput(sensitivity) {
                                     detectDragGestures(
                                         onDragEnd = { onSteerChange(0f) },
@@ -1015,7 +1004,7 @@ private fun CabinetTouchDeck(
                             Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
                                 val r = size.minDimension / 2f
                                 drawCircle(
-                                    color = OpenGpPalette.Marquee,
+                                    color = OpenGpPalette.HudMarquee,
                                     radius = r,
                                     style = Stroke(width = 8f)
                                 )
@@ -1025,18 +1014,17 @@ private fun CabinetTouchDeck(
                                     center.y + sin(angleRad) * r
                                 )
                                 drawLine(
-                                    color = OpenGpPalette.Blue,
+                                    color = OpenGpPalette.Cream,
                                     start = center,
                                     end = marker,
                                     strokeWidth = 6f,
                                     cap = StrokeCap.Round
                                 )
                             }
-                            Text("STEER", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.Dim)
+                            Text("STEER", style = MaterialTheme.typography.labelSmall, color = OpenGpPalette.HudDim)
                         }
                     }
 
-                    // Action Buttons: Item & VS Cancel / Back
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -1054,14 +1042,13 @@ private fun CabinetTouchDeck(
                         )
                     }
 
-                    // Brake & Gas Pedal Buttons
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPadButton(
                             label = "BRK",
                             subLabel = "BRAKE",
                             pressed = brakePressed,
                             interactionSource = brakeInteraction,
-                            accentColor = OpenGpPalette.Red,
+                            accentColor = Color(0xFFE55357),
                             modifier = Modifier
                                 .width(pedalWidth)
                                 .height(controlHeight)
@@ -1072,7 +1059,7 @@ private fun CabinetTouchDeck(
                             subLabel = "GO",
                             pressed = gasPressed,
                             interactionSource = gasInteraction,
-                            accentColor = OpenGpPalette.Green,
+                            accentColor = Color(0xFF4CD98C),
                             modifier = Modifier
                                 .width(pedalWidth + 8.dp)
                                 .height(controlHeight)
@@ -1097,7 +1084,7 @@ private fun HoldPadButton(
     Surface(
         onClick = {},
         interactionSource = interactionSource,
-        color = accentColor.copy(alpha = if (pressed) 0.52f else 0.22f),
+        color = accentColor.copy(alpha = if (pressed) 0.50f else 0.20f),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(if (pressed) 2.5.dp else 1.5.dp, accentColor),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1111,12 +1098,12 @@ private fun HoldPadButton(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = OpenGpPalette.Chalk
+                color = OpenGpPalette.HudInk
             )
             Text(
                 text = subLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = OpenGpPalette.Dim
+                color = OpenGpPalette.HudDim
             )
         }
     }
@@ -1128,21 +1115,21 @@ private fun ProfilerOverlayCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = OpenGpPalette.AsphaltDeep.copy(alpha = 0.88f),
+        color = OpenGpPalette.HudDark.copy(alpha = 0.88f),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, OpenGpPalette.Line),
+        border = BorderStroke(1.dp, OpenGpPalette.HudLine),
         modifier = modifier.width(210.dp)
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = String.format(java.util.Locale.US, "%.1f fps · %.1f ms (p99 %.1f)", stats.fps, stats.guestMs, stats.p99Ms),
                 style = MaterialTheme.typography.labelLarge,
-                color = OpenGpPalette.Marquee
+                color = OpenGpPalette.HudMarquee
             )
             Text(
                 text = "Drops ${stats.drops} · Hitches ${stats.hitches} · ${stats.textures} tex",
                 style = MaterialTheme.typography.bodySmall,
-                color = OpenGpPalette.Chalk
+                color = OpenGpPalette.HudInk
             )
             Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
                 val hist = stats.frameHistoryMs

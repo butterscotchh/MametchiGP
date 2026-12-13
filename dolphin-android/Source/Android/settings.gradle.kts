@@ -15,5 +15,6 @@ dependencyResolutionManagement {
     }
 }
 
+rootProject.name = "MametchiGP"
 include(":app")
 include(":benchmark")
