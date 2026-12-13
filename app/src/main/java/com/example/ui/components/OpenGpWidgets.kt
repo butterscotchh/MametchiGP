@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.NoticeKind
@@ -449,23 +451,49 @@ fun OpenGpSettingValueRow(
         border = BorderStroke(1.dp, OpenGpPalette.Line),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
-                if (help.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackVertically = maxWidth < 360.dp && value.length > 18
+            if (stackVertically) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
+                    if (help.isNotBlank()) {
+                        Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                    }
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = OpenGpPalette.Navy
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(label, style = MaterialTheme.typography.titleMedium, color = OpenGpPalette.Ink)
+                        if (help.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(help, style = MaterialTheme.typography.bodySmall, color = OpenGpPalette.Dim)
+                        }
+                    }
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = OpenGpPalette.Navy,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.widthIn(max = 220.dp)
+                    )
                 }
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = OpenGpPalette.Navy
-            )
         }
     }
 }

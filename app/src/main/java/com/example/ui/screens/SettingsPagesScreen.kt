@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -108,7 +109,6 @@ fun SettingsPagesScreen(
     onAddBinding: (DeviceKind, CabinetControl, String) -> Unit,
     onRemoveBinding: (DeviceKind, CabinetControl, Int) -> Unit,
     onRestoreDefaultControls: () -> Unit,
-    onToggleOverlay: () -> Unit,
     onExportSettingsToml: () -> String,
     inGameMode: Boolean = false,
     onDone: (() -> Unit)? = null,
@@ -118,19 +118,21 @@ fun SettingsPagesScreen(
     var showTomlDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 680.dp
+        val isWide = maxWidth >= 600.dp
+        val sidebarWidth = if (maxWidth >= 840.dp) 224.dp else 192.dp
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Surface(
                     color = OpenGpPalette.CreamSoft,
                     modifier = Modifier
-                        .width(220.dp)
+                        .width(sidebarWidth)
                         .fillMaxHeight()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(14.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -146,6 +148,7 @@ fun SettingsPagesScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .testTag("settings_tab_${page.name.lowercase()}")
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { currentPage = page }
                             ) {
@@ -153,11 +156,11 @@ fun SettingsPagesScreen(
                                     text = page.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Settings shared by both games.\nMametchiGP $OPENGP_VERSION",
                             style = MaterialTheme.typography.bodySmall,
@@ -170,7 +173,7 @@ fun SettingsPagesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -191,7 +194,6 @@ fun SettingsPagesScreen(
                         onAddBinding = onAddBinding,
                         onRemoveBinding = onRemoveBinding,
                         onRestoreDefaultControls = onRestoreDefaultControls,
-                        onToggleOverlay = onToggleOverlay,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -253,7 +255,6 @@ fun SettingsPagesScreen(
                     onAddBinding = onAddBinding,
                     onRemoveBinding = onRemoveBinding,
                     onRestoreDefaultControls = onRestoreDefaultControls,
-                    onToggleOverlay = onToggleOverlay,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -293,7 +294,6 @@ private fun SettingsPageContent(
     onAddBinding: (DeviceKind, CabinetControl, String) -> Unit,
     onRemoveBinding: (DeviceKind, CabinetControl, Int) -> Unit,
     onRestoreDefaultControls: () -> Unit,
-    onToggleOverlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
@@ -334,7 +334,7 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingChoiceRow(
                         label = "Ghost",
-                        help = "Which ghost races in Time Attack (${game.ghostEngine} only).",
+                        help = "Which ghost races in Time Attack.",
                         selectedLabel = s.ghost.label,
                         options = GhostChoice.entries.map { it to it.label },
                         onSelect = { g -> onUpdateSettings { it.copy(ghost = g) } }
@@ -507,44 +507,37 @@ private fun SettingsPageContent(
 
             SettingsPage.Performance -> {
                 item {
-                    val p = state.runtimeState.profiler
-                    OpenGpSectionHeader("Live performance")
-                    OpenGpSettingValueRow(
-                        label = "Frame times",
-                        help = "Recent game frames; busy time excludes idle waits.",
-                        value = String.format(java.util.Locale.US, "%.1f fps · game %.1f ms · p99 %.1f ms", p.fps, p.guestMs, p.p99Ms)
+                    OpenGpSectionHeader("Cabinet Configuration")
+                    OpenGpInfoBox(
+                        "Live frame timing telemetry is collected during native Dolphin Triforce emulation."
                     )
                 }
                 item {
-                    val p = state.runtimeState.profiler
                     OpenGpSettingValueRow(
-                        label = "Drops & Hitches",
-                        help = "Retraces without a new frame or long frames.",
-                        value = "${p.drops} drops · ${p.hitches} hitches"
+                        label = "Graphics Backend",
+                        help = "Preferred GPU API exported to Dolphin & settings.toml.",
+                        value = s.graphicsApi.label
                     )
                 }
                 item {
-                    val p = state.runtimeState.profiler
                     OpenGpSettingValueRow(
-                        label = "GPU",
-                        help = "Estimated texture cache and active pipelines.",
-                        value = String.format(java.util.Locale.US, "%d textures, %.1f MB · %d pipelines", p.textures, p.textureMb, p.pipelines)
+                        label = "Target Resolution",
+                        help = "Configured viewport preset and internal scale.",
+                        value = "${s.resolutionPreset} · ${if (s.internalResolutionScale == 0) "Auto" else "${s.internalResolutionScale}×"}"
                     )
                 }
                 item {
-                    val p = state.runtimeState.profiler
                     OpenGpSettingValueRow(
-                        label = "Sound",
-                        help = "Audio output queue latency and underruns.",
-                        value = String.format(java.util.Locale.US, "%.0f ms queued · %d underruns", p.audioMs, p.audioUnderruns)
+                        label = "Frame Sync",
+                        help = "VSync and 59.94 Hz retrace pacing settings.",
+                        value = "${if (s.vsync) "VSync On" else "VSync Off"} · ${if (s.evenPacing) "Even Pacing" else "Standard"}"
                     )
                 }
                 item {
-                    OpenGpSettingToggleRow(
-                        label = "Performance overlay",
-                        help = "Show live frame times and FPS graph over the cabinet runtime.",
-                        checked = state.profilerOverlay,
-                        onCheckedChange = { onToggleOverlay() }
+                    OpenGpSettingValueRow(
+                        label = "Triforce Hardware Profile",
+                        help = "Configured AM Baseboard & MEM1 allocation for ${game.shortTitle}.",
+                        value = "${game.id} · ${game.mem1SizeMb} MiB MEM1"
                     )
                 }
             }
@@ -880,6 +873,7 @@ private fun CameraSettingsSection(
                     useFront = settings.cameraFacing == "Front",
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 360.dp)
                         .aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, OpenGpPalette.Line, RoundedCornerShape(12.dp))
@@ -890,6 +884,7 @@ private fun CameraSettingsSection(
             NamCamTestPattern(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 360.dp)
                     .aspectRatio(4f / 3f)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, OpenGpPalette.Line, RoundedCornerShape(12.dp))

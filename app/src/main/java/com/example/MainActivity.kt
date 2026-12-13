@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
@@ -47,7 +48,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.components.OpenGpToastOverlay
-import com.example.ui.screens.CabinetRuntimeScreen
 import com.example.ui.screens.CardsAndGhostsScreen
 import com.example.ui.screens.GamesLibraryScreen
 import com.example.ui.screens.SettingsPagesScreen
@@ -95,14 +95,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    override fun onPause() {
-        super.onPause()
-        val state = viewModel.uiState.value
-        if (state.runtimeState.running && state.settings.pauseInBackground) {
-            viewModel.setRuntimePaused(true)
-        }
-    }
 }
 
 @Composable
@@ -114,38 +106,14 @@ private fun OpenGpRootApp(viewModel: OpenGpViewModel) {
             .fillMaxSize()
             .background(OpenGpPalette.Cream)
     ) {
-        if (state.runtimeState.running) {
-            CabinetRuntimeScreen(
-                state = state,
-                onSetPaused = viewModel::setRuntimePaused,
-                onUpdateAnalog = viewModel::updateRuntimeAnalog,
-                onInsertCoin = viewModel::runtimeInsertCoin,
-                onPressStart = viewModel::runtimePressStart,
-                onPressItem = viewModel::runtimePressItem,
-                onPressCancel = viewModel::runtimePressCancel,
-                onPressService = viewModel::runtimePressService,
-                onCycleCharacter = viewModel::runtimeCycleCharacter,
-                onCycleCourse = viewModel::runtimeCycleCourse,
-                onFinishTimeAttack = viewModel::runtimeFinishTimeAttack,
-                onOpenTestMenu = viewModel::runtimeOpenTestMenu,
-                onToggleOverlay = viewModel::toggleProfilerOverlay,
-                onUpdateSettings = viewModel::updateSettings,
-                onUpdateControls = viewModel::updateControls,
-                onAddBinding = viewModel::addControlBinding,
-                onRemoveBinding = viewModel::removeControlBinding,
-                onRestoreDefaultControls = viewModel::restoreDefaultControls,
-                onExportSettingsToml = viewModel::exportSettingsTomlPreview,
-                onQuit = viewModel::stopGameRuntime
-            )
-        } else {
-            LauncherShell(state = state, viewModel = viewModel)
-        }
+        LauncherShell(state = state, viewModel = viewModel)
 
         OpenGpToastOverlay(
             notices = state.notices,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp)
+                .statusBarsPadding()
+                .padding(top = 8.dp)
         )
     }
 }
@@ -170,7 +138,7 @@ private fun LauncherShell(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp || maxWidth > maxHeight
 
         Scaffold(
             containerColor = OpenGpPalette.Cream,
@@ -254,7 +222,7 @@ private fun LauncherShell(
                         startDestination = ROUTE_LIBRARY,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .widthIn(max = 960.dp)
+                            .widthIn(max = 1040.dp)
                     ) {
                         composable(ROUTE_LIBRARY) {
                             GamesLibraryScreen(
@@ -263,7 +231,6 @@ private fun LauncherShell(
                                 onPickDiscImage = viewModel::inspectAndAddDiscImage,
                                 onRemoveDiscImage = viewModel::removeRegisteredImage,
                                 onDismissInspection = viewModel::dismissLastInspection,
-                                onPlayGame = viewModel::startGameRuntime,
                                 onNavigateToCards = { navigateTo(ROUTE_CARDS) }
                             )
                         }
@@ -294,7 +261,6 @@ private fun LauncherShell(
                                 onAddBinding = viewModel::addControlBinding,
                                 onRemoveBinding = viewModel::removeControlBinding,
                                 onRestoreDefaultControls = viewModel::restoreDefaultControls,
-                                onToggleOverlay = viewModel::toggleProfilerOverlay,
                                 onExportSettingsToml = viewModel::exportSettingsTomlPreview
                             )
                         }

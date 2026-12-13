@@ -7,14 +7,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,7 +61,6 @@ fun GamesLibraryScreen(
     onPickDiscImage: (Uri) -> Unit,
     onRemoveDiscImage: (String) -> Unit,
     onDismissInspection: () -> Unit,
-    onPlayGame: (String, Boolean) -> Unit,
     onNavigateToCards: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -73,128 +73,230 @@ fun GamesLibraryScreen(
     val selectedGame = state.selectedGame
     val registered = state.registeredImages[selectedGame.id]
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Minimal MametchiGP Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = OpenGpPalette.Navy
-                    )
-                    Text(
-                        text = stringResource(R.string.app_tagline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OpenGpPalette.Dim
-                    )
-                }
-                OpenGpPillButton(
-                    label = stringResource(R.string.action_add_image),
-                    kind = ButtonKind.Quiet,
-                    testTag = "add_disc_image_button",
-                    onClick = { filePicker.launch(arrayOf("*/*")) }
-                )
-            }
-        }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoPane = maxWidth >= 640.dp
 
-        // Clean Segmented Game Switcher (GP2 / GP1)
-        item {
-            Surface(
-                color = OpenGpPalette.CreamSoft,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, OpenGpPalette.Line),
-                modifier = Modifier.fillMaxWidth()
+        if (isTwoPane) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GameCatalog.games.forEach { game ->
-                        val isSelected = game.id == state.selectedGameId
-                        val isVerified = state.registeredImages[game.id]?.verified == true
-                        GameSegmentPill(
-                            game = game,
-                            selected = isSelected,
-                            verified = isVerified,
-                            onClick = { onSelectGame(game.id) },
-                            modifier = Modifier.weight(1f)
+                    item {
+                        LibraryHeader(
+                            onAddClick = { filePicker.launch(arrayOf("*/*")) }
+                        )
+                    }
+                    item {
+                        GameSwitcherBar(
+                            selectedGameId = state.selectedGameId,
+                            registeredImages = state.registeredImages,
+                            onSelectGame = onSelectGame,
+                            vertical = true
+                        )
+                    }
+                    if (state.isInspectingDisc) {
+                        item { DiscInspectionProgressCard() }
+                    }
+                    state.lastInspection?.let { inspection ->
+                        item {
+                            DiscInspectionCard(
+                                inspection = inspection,
+                                onDismiss = onDismissInspection
+                            )
+                        }
+                    }
+                    item { LibraryFooterNote() }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        SelectedGameCard(
+                            game = selectedGame,
+                            registered = registered,
+                            heldCard = state.heldCardName,
+                            onAddDisc = { filePicker.launch(arrayOf("*/*")) },
+                            onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
+                            onOpenCards = onNavigateToCards
                         )
                     }
                 }
             }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    LibraryHeader(
+                        onAddClick = { filePicker.launch(arrayOf("*/*")) }
+                    )
+                }
+                item {
+                    GameSwitcherBar(
+                        selectedGameId = state.selectedGameId,
+                        registeredImages = state.registeredImages,
+                        onSelectGame = onSelectGame,
+                        vertical = false
+                    )
+                }
+                item {
+                    SelectedGameCard(
+                        game = selectedGame,
+                        registered = registered,
+                        heldCard = state.heldCardName,
+                        onAddDisc = { filePicker.launch(arrayOf("*/*")) },
+                        onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
+                        onOpenCards = onNavigateToCards
+                    )
+                }
+                if (state.isInspectingDisc) {
+                    item { DiscInspectionProgressCard() }
+                }
+                state.lastInspection?.let { inspection ->
+                    item {
+                        DiscInspectionCard(
+                            inspection = inspection,
+                            onDismiss = onDismissInspection
+                        )
+                    }
+                }
+                item { LibraryFooterNote() }
+            }
         }
+    }
+}
 
-        // Focused Clean Selected Game Card (No AI preview art)
-        item {
-            SelectedGameCard(
-                game = selectedGame,
-                registered = registered,
-                heldCard = state.heldCardName,
-                onPlay = { onPlayGame(selectedGame.id, false) },
-                onTestMenu = { onPlayGame(selectedGame.id, true) },
-                onAddDisc = { filePicker.launch(arrayOf("*/*")) },
-                onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
-                onOpenCards = onNavigateToCards
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryHeader(onAddClick: () -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.padding(end = 12.dp)) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+                color = OpenGpPalette.Navy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(R.string.app_tagline),
+                style = MaterialTheme.typography.bodySmall,
+                color = OpenGpPalette.Dim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        OpenGpPillButton(
+            label = stringResource(R.string.action_add_image),
+            kind = ButtonKind.Quiet,
+            testTag = "add_disc_image_button",
+            onClick = onAddClick
+        )
+    }
+}
 
-        // Disc Verification Progress / Last Inspection Diagnostics (shown only when active)
-        if (state.isInspectingDisc) {
-            item {
-                Surface(
-                    color = OpenGpPalette.CreamCard,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Navy.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = OpenGpPalette.Navy,
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.5.dp
-                        )
-                        Text(
-                            text = "Verifying disc header & main.dol SHA-1...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OpenGpPalette.Ink
-                        )
-                    }
+@Composable
+private fun GameSwitcherBar(
+    selectedGameId: String,
+    registeredImages: Map<String, RegisteredGameImage>,
+    onSelectGame: (String) -> Unit,
+    vertical: Boolean
+) {
+    Surface(
+        color = OpenGpPalette.CreamSoft,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, OpenGpPalette.Line),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (vertical) {
+            Column(
+                modifier = Modifier.padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GameCatalog.games.forEach { game ->
+                    GameSegmentPill(
+                        game = game,
+                        selected = game.id == selectedGameId,
+                        verified = registeredImages[game.id]?.verified == true,
+                        onClick = { onSelectGame(game.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GameCatalog.games.forEach { game ->
+                    GameSegmentPill(
+                        game = game,
+                        selected = game.id == selectedGameId,
+                        verified = registeredImages[game.id]?.verified == true,
+                        onClick = { onSelectGame(game.id) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
+    }
+}
 
-        state.lastInspection?.let { inspection ->
-            item {
-                DiscInspectionCard(
-                    inspection = inspection,
-                    onDismiss = onDismissInspection
-                )
-            }
-        }
-
-        // Discreet single-line legal note
-        item {
+@Composable
+private fun DiscInspectionProgressCard() {
+    Surface(
+        color = OpenGpPalette.CreamCard,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, OpenGpPalette.Navy.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CircularProgressIndicator(
+                color = OpenGpPalette.Navy,
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.5.dp
+            )
             Text(
-                text = "MametchiGP includes no game files · Supports GGPE02 & GGPE01 (.iso / .gcm / .chd)",
-                style = MaterialTheme.typography.bodySmall,
-                color = OpenGpPalette.Faint,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                text = "Verifying disc header & main.dol SHA-1...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = OpenGpPalette.Ink
             )
         }
     }
+}
+
+@Composable
+private fun LibraryFooterNote() {
+    Text(
+        text = "MametchiGP includes no game files · Supports GGPE02 & GGPE01 (.iso / .gcm / .chd)",
+        style = MaterialTheme.typography.bodySmall,
+        color = OpenGpPalette.Faint,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
@@ -247,13 +349,12 @@ private fun GameSegmentPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectedGameCard(
     game: ArcadeGameDef,
     registered: RegisteredGameImage?,
     heldCard: String,
-    onPlay: () -> Unit,
-    onTestMenu: () -> Unit,
     onAddDisc: () -> Unit,
     onRemoveDisc: () -> Unit,
     onOpenCards: () -> Unit
@@ -269,20 +370,30 @@ private fun SelectedGameCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Compact metadata & verification badges
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     color = OpenGpPalette.NavyTint,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = "${game.id} · ${game.ghostEngine}",
+                        text = game.id,
                         style = MaterialTheme.typography.labelSmall,
                         color = OpenGpPalette.Navy,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                Surface(
+                    color = OpenGpPalette.CreamSoft,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = game.supportedRelease,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OpenGpPalette.Dim,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -302,7 +413,6 @@ private fun SelectedGameCard(
                 }
             }
 
-            // Title & disc file
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = game.title,
@@ -313,12 +423,11 @@ private fun SelectedGameCard(
                     text = registered?.displayName ?: "No disc image attached — tap Verify ISO / CHD",
                     style = MaterialTheme.typography.bodySmall,
                     color = OpenGpPalette.Dim,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Compact Mario Card chip row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -364,39 +473,32 @@ private fun SelectedGameCard(
                 }
             }
 
-            // Primary Navy CTA
-            OpenGpBigButton(
-                label = if (isVerified) "Play ${game.shortTitle}" else "Launch Cabinet Preview",
-                kind = ButtonKind.Primary,
-                testTag = "play_game_button",
-                onClick = onPlay
-            )
-
-            // Secondary actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OpenGpPillButton(
-                    label = if (registered != null) "Change Disc" else "Verify ISO / CHD",
-                    kind = ButtonKind.Quiet,
-                    testTag = "verify_disc_button",
-                    onClick = onAddDisc,
-                    modifier = Modifier.weight(1f)
+            if (isVerified && registered != null) {
+                OpenGpInfoBox(
+                    message = buildString {
+                        append("Disc verified (${registered.displayName}). ")
+                        if (registered.dolSha1.isNotBlank()) {
+                            append("main.dol SHA-1: ${registered.dolSha1.take(12)}…. ")
+                        }
+                        append("To boot into live Triforce gameplay, compile the merged triforce-engine/Source/Android module inside a dolphin-emu/dolphin clone.")
+                    }
                 )
-                OpenGpPillButton(
-                    label = "Test Menu",
-                    kind = ButtonKind.Quiet,
-                    testTag = "launch_test_menu_button",
-                    onClick = onTestMenu,
-                    modifier = Modifier.weight(1f)
-                )
-                if (registered != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OpenGpPillButton(
+                        label = "Change Disc",
+                        kind = ButtonKind.Primary,
+                        testTag = "verify_disc_button",
+                        onClick = onAddDisc,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(
                         onClick = onRemoveDisc,
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(50))
                             .background(OpenGpPalette.CreamSoft)
                     ) {
@@ -407,6 +509,13 @@ private fun SelectedGameCard(
                         )
                     }
                 }
+            } else {
+                OpenGpBigButton(
+                    label = "Verify ISO / CHD",
+                    kind = ButtonKind.Primary,
+                    testTag = "verify_disc_button",
+                    onClick = onAddDisc
+                )
             }
         }
     }

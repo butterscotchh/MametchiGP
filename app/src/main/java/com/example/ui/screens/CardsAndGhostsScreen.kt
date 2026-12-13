@@ -6,10 +6,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,7 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.ArcadeGameDef
 import com.example.model.GameCatalog
 import com.example.model.GhostChoice
 import com.example.model.GhostRunInfo
@@ -105,131 +111,167 @@ fun CardsAndGhostsScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoPane = maxWidth >= 640.dp
+
+        if (isTwoPane) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                GameCatalog.games.forEach { g ->
-                    val selected = g.id == game.id
-                    Surface(
-                        color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
+                CardsGameSwitcher(
+                    selectedGameId = game.id,
+                    onSelectGame = onSelectGame
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    LazyColumn(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onSelectGame(g.id) }
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "${g.shortTitle} (${g.id})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                        )
+                        item {
+                            CardsHeaderBlock(
+                                game = game,
+                                onNewCard = { onNewCard(game.id, true) },
+                                onImportCard = { importCardLauncher.launch(arrayOf("*/*")) },
+                                onNoCard = { onSelectHeldCard(game.id, "") }
+                            )
+                        }
+                        if (state.cards.isEmpty()) {
+                            item {
+                                OpenGpInfoBox("Playing without a Mario Card. Create a New Card or import an existing .bin backup.")
+                            }
+                        } else {
+                            items(state.cards, key = { "${it.gameId}_${it.name}" }) { card ->
+                                MarioCardRow(
+                                    card = card,
+                                    isHeld = card.name == state.heldCardName,
+                                    onSelect = { onSelectHeldCard(game.id, card.name) },
+                                    onDispense = { onDispenseCard(game.id, card.name) },
+                                    onRename = {
+                                        renameTarget = card.name
+                                        renameText = card.name
+                                    },
+                                    onExport = {
+                                        pendingExportCard = card.name
+                                        exportCardLauncher.launch("${card.name}.bin")
+                                    },
+                                    onDelete = { deleteCardTarget = card.name }
+                                )
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            GhostsHeaderBlock(
+                                game = game,
+                                ghostChoice = state.settings.ghost,
+                                onChangeGhostChoice = onChangeGhostChoice,
+                                onImportGhost = { importGhostLauncher.launch(arrayOf("*/*")) }
+                            )
+                        }
+                        if (state.ghosts.isEmpty()) {
+                            item {
+                                OpenGpInfoBox("No recorded Time Attack ghosts yet. Import a .bin ghost backup.")
+                            }
+                        } else {
+                            items(state.ghosts, key = { "${it.gameId}_${it.fileName}" }) { ghost ->
+                                GhostRunRow(
+                                    ghost = ghost,
+                                    onExport = {
+                                        pendingExportGhost = ghost.fileName
+                                        exportGhostLauncher.launch(ghost.fileName)
+                                    },
+                                    onDelete = { onDeleteGhost(game.id, ghost.fileName) }
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        item {
-            OpenGpSectionHeader(
-                title = "Mario Cards",
-                note = "Sanwa magnetic save cards stored per game in user/cards/${game.id}/."
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OpenGpPillButton(
-                    label = "New Card",
-                    kind = ButtonKind.Primary,
-                    testTag = "new_mario_card_button",
-                    onClick = { onNewCard(game.id, true) },
-                    modifier = Modifier.weight(1f)
-                )
-                OpenGpPillButton(
-                    label = "Import .bin",
-                    kind = ButtonKind.Quiet,
-                    testTag = "import_mario_card_button",
-                    onClick = { importCardLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.weight(1f)
-                )
-                OpenGpPillButton(
-                    label = "No Card",
-                    kind = ButtonKind.Quiet,
-                    onClick = { onSelectHeldCard(game.id, "") },
-                    modifier = Modifier.weight(0.9f)
-                )
-            }
-        }
-
-        if (state.cards.isEmpty()) {
-            item {
-                OpenGpInfoBox("Playing without a Mario Card. Create a New Card or import an existing .bin backup.")
-            }
-        } else {
-            items(state.cards, key = { "${it.gameId}_${it.name}" }) { card ->
-                MarioCardRow(
-                    card = card,
-                    isHeld = card.name == state.heldCardName,
-                    onSelect = { onSelectHeldCard(game.id, card.name) },
-                    onDispense = { onDispenseCard(game.id, card.name) },
-                    onRename = {
-                        renameTarget = card.name
-                        renameText = card.name
-                    },
-                    onExport = {
-                        pendingExportCard = card.name
-                        exportCardLauncher.launch("${card.name}.bin")
-                    },
-                    onDelete = { deleteCardTarget = card.name }
-                )
-            }
-        }
-
-        item {
-            OpenGpSectionHeader(
-                title = "Time Attack Ghosts",
-                note = "${game.shortTitle} races ghosts at ${game.ghostEngine}. Share .bin recordings across MametchiGP."
-            )
-            OpenGpSettingChoiceRow(
-                label = "Active Ghost",
-                help = "Choose whether Time Attack races Namco's staff ghost, your best run, or no ghost.",
-                selectedLabel = state.settings.ghost.label,
-                options = GhostChoice.entries.map { it to it.label },
-                onSelect = onChangeGhostChoice
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OpenGpPillButton(
-                label = "Import Ghost .bin",
-                kind = ButtonKind.Quiet,
-                testTag = "import_ghost_button",
-                onClick = { importGhostLauncher.launch(arrayOf("*/*")) }
-            )
-        }
-
-        if (state.ghosts.isEmpty()) {
-            item {
-                OpenGpInfoBox(
-                    "No recorded ${game.ghostEngine} ghosts yet. Complete a Time Attack run or import a .bin ghost."
-                )
-            }
-        } else {
-            items(state.ghosts, key = { "${it.gameId}_${it.fileName}" }) { ghost ->
-                GhostRunRow(
-                    ghost = ghost,
-                    onExport = {
-                        pendingExportGhost = ghost.fileName
-                        exportGhostLauncher.launch(ghost.fileName)
-                    },
-                    onDelete = { onDeleteGhost(game.id, ghost.fileName) }
-                )
+                item {
+                    CardsGameSwitcher(
+                        selectedGameId = game.id,
+                        onSelectGame = onSelectGame
+                    )
+                }
+                item {
+                    CardsHeaderBlock(
+                        game = game,
+                        onNewCard = { onNewCard(game.id, true) },
+                        onImportCard = { importCardLauncher.launch(arrayOf("*/*")) },
+                        onNoCard = { onSelectHeldCard(game.id, "") }
+                    )
+                }
+                if (state.cards.isEmpty()) {
+                    item {
+                        OpenGpInfoBox("Playing without a Mario Card. Create a New Card or import an existing .bin backup.")
+                    }
+                } else {
+                    items(state.cards, key = { "${it.gameId}_${it.name}" }) { card ->
+                        MarioCardRow(
+                            card = card,
+                            isHeld = card.name == state.heldCardName,
+                            onSelect = { onSelectHeldCard(game.id, card.name) },
+                            onDispense = { onDispenseCard(game.id, card.name) },
+                            onRename = {
+                                renameTarget = card.name
+                                renameText = card.name
+                            },
+                            onExport = {
+                                pendingExportCard = card.name
+                                exportCardLauncher.launch("${card.name}.bin")
+                            },
+                            onDelete = { deleteCardTarget = card.name }
+                        )
+                    }
+                }
+                item {
+                    GhostsHeaderBlock(
+                        game = game,
+                        ghostChoice = state.settings.ghost,
+                        onChangeGhostChoice = onChangeGhostChoice,
+                        onImportGhost = { importGhostLauncher.launch(arrayOf("*/*")) }
+                    )
+                }
+                if (state.ghosts.isEmpty()) {
+                    item {
+                        OpenGpInfoBox("No recorded Time Attack ghosts yet. Import a .bin ghost backup.")
+                    }
+                } else {
+                    items(state.ghosts, key = { "${it.gameId}_${it.fileName}" }) { ghost ->
+                        GhostRunRow(
+                            ghost = ghost,
+                            onExport = {
+                                pendingExportGhost = ghost.fileName
+                                exportGhostLauncher.launch(ghost.fileName)
+                            },
+                            onDelete = { onDeleteGhost(game.id, ghost.fileName) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -283,6 +325,106 @@ fun CardsAndGhostsScreen(
                     Text("Cancel", color = OpenGpPalette.Dim)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun CardsGameSwitcher(
+    selectedGameId: String,
+    onSelectGame: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        GameCatalog.games.forEach { g ->
+            val selected = g.id == selectedGameId
+            Surface(
+                color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onSelectGame(g.id) }
+            ) {
+                Text(
+                    text = "${g.shortTitle} (${g.id})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardsHeaderBlock(
+    game: ArcadeGameDef,
+    onNewCard: () -> Unit,
+    onImportCard: () -> Unit,
+    onNoCard: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OpenGpSectionHeader(
+            title = "Mario Cards",
+            note = "Sanwa magnetic save cards stored per game in user/cards/${game.id}/."
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OpenGpPillButton(
+                label = "New Card",
+                kind = ButtonKind.Primary,
+                testTag = "new_mario_card_button",
+                onClick = onNewCard
+            )
+            OpenGpPillButton(
+                label = "Import .bin",
+                kind = ButtonKind.Quiet,
+                testTag = "import_mario_card_button",
+                onClick = onImportCard
+            )
+            OpenGpPillButton(
+                label = "No Card",
+                kind = ButtonKind.Quiet,
+                onClick = onNoCard
+            )
+        }
+    }
+}
+
+@Composable
+private fun GhostsHeaderBlock(
+    game: ArcadeGameDef,
+    ghostChoice: GhostChoice,
+    onChangeGhostChoice: (GhostChoice) -> Unit,
+    onImportGhost: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OpenGpSectionHeader(
+            title = "Time Attack Ghosts",
+            note = "Share Time Attack .bin ghost recordings for ${game.shortTitle} across MametchiGP."
+        )
+        OpenGpSettingChoiceRow(
+            label = "Active Ghost",
+            help = "Choose whether Time Attack races Namco's staff ghost, your best run, or no ghost.",
+            selectedLabel = ghostChoice.label,
+            options = GhostChoice.entries.map { it to it.label },
+            onSelect = onChangeGhostChoice
+        )
+        OpenGpPillButton(
+            label = "Import Ghost .bin",
+            kind = ButtonKind.Quiet,
+            testTag = "import_ghost_button",
+            onClick = onImportGhost
         )
     }
 }

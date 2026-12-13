@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,19 +86,21 @@ fun SettingsPagesScreen(
     var showTomlDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 680.dp
+        val isWide = maxWidth >= 600.dp
+        val sidebarWidth = if (maxWidth >= 840.dp) 224.dp else 192.dp
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Surface(
                     color = OpenGpPalette.CreamSoft,
                     modifier = Modifier
-                        .width(220.dp)
+                        .width(sidebarWidth)
                         .fillMaxHeight()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(14.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -113,6 +116,7 @@ fun SettingsPagesScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .testTag("settings_tab_${page.name.lowercase()}")
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { currentPage = page }
                             ) {
@@ -120,11 +124,11 @@ fun SettingsPagesScreen(
                                     text = page.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Dolphin Triforce Core\nMametchiGP $OPENGP_VERSION",
                             style = MaterialTheme.typography.bodySmall,
@@ -301,7 +305,7 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingChoiceRow(
                         label = "Ghost",
-                        help = "Which ghost races in Time Attack (${game.ghostEngine} only).",
+                        help = "Which ghost races in Time Attack.",
                         selectedLabel = s.ghost.label,
                         options = GhostChoice.entries.map { it to it.label },
                         onSelect = { g -> onUpdateSettings { it.copy(ghost = g) } }

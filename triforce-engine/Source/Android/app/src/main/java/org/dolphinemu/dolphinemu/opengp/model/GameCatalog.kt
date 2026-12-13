@@ -29,7 +29,6 @@ data class ArcadeGameDef(
     val supportedRelease: String,
     val builtDate: String,
     val executableName: String,
-    val ghostEngine: String,
     val mem1SizeMb: Int,
     val characterCount: Int,
     val cupCount: Int
@@ -137,7 +136,6 @@ object GameCatalog {
             supportedRelease = "MK2100-4-NA-MPR0-A36",
             builtDate = "2007-02-06",
             executableName = "mametchigp-mkgp2",
-            ghostEngine = "150cc",
             mem1SizeMb = 48,
             characterCount = 13,
             cupCount = 8
@@ -151,7 +149,6 @@ object GameCatalog {
             supportedRelease = "MKA3B8",
             builtDate = "2006-02-08",
             executableName = "mametchigp-mkgp1",
-            ghostEngine = "50cc",
             mem1SizeMb = 24,
             characterCount = 11,
             cupCount = 6

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -406,6 +407,7 @@ fun CameraSettingsSection(
                     useFront = settings.cameraFacing == "Front",
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 360.dp)
                         .aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, OpenGpPalette.Line, RoundedCornerShape(12.dp))
@@ -416,6 +418,7 @@ fun CameraSettingsSection(
             NamCamTestPattern(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 360.dp)
                     .aspectRatio(4f / 3f)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, OpenGpPalette.Line, RoundedCornerShape(12.dp))

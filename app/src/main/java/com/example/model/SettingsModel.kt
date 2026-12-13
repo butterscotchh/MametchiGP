@@ -189,24 +189,6 @@ data class NoticeMessage(
     val kind: NoticeKind
 )
 
-data class ProfilerLiveStats(
-    val fps: Float = 0f,
-    val guestMs: Float = 0f,
-    val busyMs: Float = 0f,
-    val p99Ms: Float = 0f,
-    val drops: Long = 0L,
-    val hitches: Long = 0L,
-    val systemCpuPercent: Float = -1f,
-    val textures: Int = 0,
-    val textureMb: Double = 0.0,
-    val pipelines: Int = 0,
-    val audioMs: Float = 0f,
-    val audioUnderruns: Long = 0L,
-    val scene: String = "",
-    val course: String = "",
-    val frameHistoryMs: List<Float> = emptyList()
-)
-
 data class LinkPeer(
     val cabinetNumber: Int,
     val gameId: String,

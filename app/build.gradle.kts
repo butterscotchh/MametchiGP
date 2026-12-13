@@ -17,10 +17,7 @@ android {
 
     signingConfigs {
         getByName("debug") {
-            val customKeystore = file("$rootDir/debug.keystore")
-            if (customKeystore.exists()) {
-                storeFile = customKeystore
-            }
+            storeFile = file("${rootDir}/debug.keystore")
         }
     }
 

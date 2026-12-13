@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
@@ -199,7 +200,8 @@ private fun OpenGpLauncherRoot(
             notices = state.notices,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp)
+                .statusBarsPadding()
+                .padding(top = 8.dp)
         )
     }
 }
@@ -225,7 +227,7 @@ private fun OpenGpLauncherShell(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp || maxWidth > maxHeight
 
         Scaffold(
             containerColor = OpenGpPalette.Cream,

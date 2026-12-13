@@ -4,8 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.CabinetRuntimeEngine
-import com.example.data.CabinetRuntimeState
 import com.example.data.CardFolderRepository
 import com.example.data.DiscVerifier
 import com.example.data.GhostRepository
@@ -42,8 +40,6 @@ data class OpenGpUiState(
     val cards: List<MarioCardInfo> = emptyList(),
     val ghosts: List<GhostRunInfo> = emptyList(),
     val linkStatus: LinkStatus = LinkStatus(),
-    val runtimeState: CabinetRuntimeState = CabinetRuntimeState(),
-    val profilerOverlay: Boolean = false,
     val notices: List<NoticeMessage> = emptyList()
 ) {
     val selectedGame: ArcadeGameDef get() = GameCatalog.gameById(selectedGameId)
@@ -56,14 +52,12 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     private val cardRepo = CardFolderRepository(application)
     private val ghostRepo = GhostRepository(application)
     private val linkManager = LanLinkManager()
-    private val runtimeEngine = CabinetRuntimeEngine(application)
 
     private val selectedGameId = MutableStateFlow("GGPE02")
     private val lastInspection = MutableStateFlow<DiscInspectionResult?>(null)
     private val isInspectingDisc = MutableStateFlow(false)
     private val cardsFlow = MutableStateFlow<List<MarioCardInfo>>(emptyList())
     private val ghostsFlow = MutableStateFlow<List<GhostRunInfo>>(emptyList())
-    private val profilerOverlay = MutableStateFlow(false)
     private val notices = MutableStateFlow<List<NoticeMessage>>(emptyList())
     private var noticeSeq = 1L
 
@@ -80,19 +74,17 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     private val dynamicFlow = combine(
         isInspectingDisc,
         cardsFlow,
-        ghostsFlow,
-        profilerOverlay
-    ) { inspecting, cards, ghosts, overlay ->
-        DynamicData(inspecting, cards, ghosts, overlay)
+        ghostsFlow
+    ) { inspecting, cards, ghosts ->
+        DynamicData(inspecting, cards, ghosts)
     }
 
     val uiState: StateFlow<OpenGpUiState> = combine(
         baseDataFlow,
         dynamicFlow,
         linkManager.status,
-        runtimeEngine.state,
         notices
-    ) { base, dyn, link, runtime, noticeList ->
+    ) { base, dyn, link, noticeList ->
         OpenGpUiState(
             selectedGameId = base.gameId,
             settings = base.settings,
@@ -103,8 +95,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             cards = dyn.cards,
             ghosts = dyn.ghosts,
             linkStatus = link,
-            runtimeState = runtime,
-            profilerOverlay = dyn.overlay,
             notices = noticeList
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OpenGpUiState())
@@ -343,82 +333,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Runtime & Cabinet Controls
-    fun startGameRuntime(gameId: String, testMenuMode: Boolean = false) {
-        selectedGameId.value = gameId
-        val game = GameCatalog.gameById(gameId)
-        val settings = uiState.value.settings
-        val hasVerified = uiState.value.registeredImages[gameId]?.verified == true
-        runtimeEngine.start(game, settings, hasVerified, testMenuMode)
-        if (settings.firstRunHint) {
-            postNotice("Tip: Insert a coin or enable Free Play, steer and press Gas to race!", NoticeKind.Info)
-            updateSettings { it.copy(firstRunHint = false) }
-        }
-    }
-
-    fun stopGameRuntime() {
-        runtimeEngine.stop()
-    }
-
-    fun setRuntimePaused(paused: Boolean) {
-        runtimeEngine.setPaused(paused)
-    }
-
-    fun toggleProfilerOverlay() {
-        profilerOverlay.value = !profilerOverlay.value
-    }
-
-    fun updateRuntimeAnalog(steer: Float, gas: Float, brake: Float) {
-        runtimeEngine.updateControls(steer, gas, brake)
-    }
-
-    fun runtimeInsertCoin() {
-        runtimeEngine.insertCoin(uiState.value.settings.volume)
-    }
-
-    fun runtimePressStart() {
-        val s = uiState.value.settings
-        val c = uiState.value.controls
-        runtimeEngine.pressStart(s.volume, c.forceFeedbackPercent)
-    }
-
-    fun runtimePressItem() {
-        val s = uiState.value.settings
-        val c = uiState.value.controls
-        runtimeEngine.pressItem(s.volume, c.forceFeedbackPercent)
-    }
-
-    fun runtimePressCancel() {
-        val s = uiState.value.settings
-        runtimeEngine.pressCancel(s.brakeGoesBack, s.volume)
-    }
-
-    fun runtimePressService() {
-        runtimeEngine.pressService(uiState.value.settings.volume)
-    }
-
-    fun runtimeCycleCharacter(delta: Int) = runtimeEngine.cycleCharacter(delta)
-    fun runtimeCycleCourse(delta: Int) = runtimeEngine.cycleCourse(delta)
-    fun runtimeOpenTestMenu() = runtimeEngine.openTestMenu()
-
-    fun runtimeFinishTimeAttack() {
-        runtimeEngine.completeTimeAttackLapDemo { courseNum, charId, timeMs ->
-            onTimeAttackFinished(courseNum, charId, timeMs)
-        }
-    }
-
-    private fun onTimeAttackFinished(courseNum: Int, charId: Int, timeMs: Long) {
-        val game = uiState.value.selectedGame
-        viewModelScope.launch {
-            ghostRepo.saveRecordedRun(game.id, courseNum, charId, timeMs, frameCount = 720)
-            val held = uiState.value.heldCardName
-            if (held.isNotBlank()) {
-                cardRepo.dispenseCardFile(game.id, held)
-            }
-            refreshCardsAndGhosts(game.id, held)
-        }
-    }
-
     fun exportSettingsTomlPreview(): String = settingsRepo.exportSettingsToml(uiState.value.settings)
 
     fun postNotice(text: String, kind: NoticeKind = NoticeKind.Info) {
@@ -432,14 +346,13 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshCardsAndGhosts(gameId: String, heldName: String) {
         viewModelScope.launch {
-            cardsFlow.value = cardRepo.listCards(gameId, heldName, inserted = runtimeEngine.state.value.running)
+            cardsFlow.value = cardRepo.listCards(gameId, heldName, inserted = false)
             ghostsFlow.value = ghostRepo.listGhosts(gameId)
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        runtimeEngine.stop()
         linkManager.stop()
     }
 
@@ -454,7 +367,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     private data class DynamicData(
         val inspecting: Boolean,
         val cards: List<MarioCardInfo>,
-        val ghosts: List<GhostRunInfo>,
-        val overlay: Boolean
+        val ghosts: List<GhostRunInfo>
     )
 }

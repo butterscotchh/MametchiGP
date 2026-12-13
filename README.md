@@ -4,7 +4,7 @@ MametchiGP replaces Dolphin Android's standard XML home launcher with a clean **
 
 ## What Is Included in This Workspace
 
-1. **`dolphin-android/Source/Android/`** — Complete merged Dolphin + MametchiGP Android frontend ready to copy straight into `Source/Android/` of a **`dolphin-emu/dolphin`** clone:
+1. **`triforce-engine/Source/Android/`** — Complete merged Dolphin + MametchiGP Android frontend ready to copy straight into `Source/Android/` of a **`dolphin-emu/dolphin`** clone:
    - **Dolphin Core Forced Offline · App Layer Scalable**: Dolphin CMake flags and native config force the emulator core itself offline (`-DENABLE_ANALYTICS=OFF`, `-DUSE_DISCORD_PRESENCE=OFF`, `-DENABLE_AUTOUPDATE=OFF`, `TriforceIPRedirections = 0.0.0.0/0=127.0.0.1`, Achievements OFF, silent `Analytics.kt`), while keeping the Android app layer (`INTERNET` permissions & Kotlin/Compose architecture) open to scale with cloud features like a Firebase leaderboard later while still playing offline.
    - **64-bit Only (`arm64-v8a`)**: Configured with `abiFilters += listOf("arm64-v8a")` and CMake flexible page size alignment.
    - **MametchiGP UI & Custom Adaptive Icon**: Streamlined Cream (`#FAF4E6`) & Deep Navy (`#162B4D`) typography-first layout with zero preview bloat and custom Mametchi launcher icon.
@@ -21,7 +21,7 @@ MametchiGP replaces Dolphin Android's standard XML home launcher with a clean **
 ## How to Merge & Build in Android Studio
 
 1. Clone **`https://github.com/dolphin-emu/dolphin`** locally **including recursive submodules** (`git clone --recursive https://github.com/dolphin-emu/dolphin.git`).
-2. Replace `Source/Android/` inside that Dolphin clone with **`dolphin-android/Source/Android/`** from this workspace.
+2. Replace `Source/Android/` inside that Dolphin clone with **`triforce-engine/Source/Android/`** from this workspace.
 3. Open the `Source/Android/` folder in **Android Studio**.
 4. In **SDK Manager → SDK Tools**, ensure **Android NDK (`30.0.15729638`)** and **CMake (`3.25.0+`)** are installed, then sync Gradle and build/run on your `arm64-v8a` Android device (**Build → Build APK(s)** or **Run**).
 
