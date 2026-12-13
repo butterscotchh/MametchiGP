@@ -1,36 +1,63 @@
-# MametchiGP + Dolphin Triforce (Android `arm64-v8a`)
+# MametchiGP
 
-MametchiGP replaces Dolphin Android's standard XML home launcher with a clean **Cream & Deep Navy** **Jetpack Compose** cabinet frontend tailored for **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`), wired directly onto **Dolphin Emulator's native C++ Triforce (`AM Baseboard`) core & Vulkan/GLES `SurfaceView`**.
+Android frontend built with Kotlin and Jetpack Compose for Sega Triforce **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`).
 
-## What Is Included in This Workspace
-
-1. **`triforce-engine/Source/Android/`** — Complete merged Dolphin + MametchiGP Android frontend ready to copy straight into `Source/Android/` of a **`dolphin-emu/dolphin`** clone:
-   - **Dolphin Core Forced Offline · App Layer Scalable**: Dolphin CMake flags and native config force the emulator core itself offline (`-DENABLE_ANALYTICS=OFF`, `-DUSE_DISCORD_PRESENCE=OFF`, `-DENABLE_AUTOUPDATE=OFF`, `TriforceIPRedirections = 0.0.0.0/0=127.0.0.1`, Achievements OFF, silent `Analytics.kt`), while keeping the Android app layer (`INTERNET` permissions & Kotlin/Compose architecture) open to scale with cloud features like a Firebase leaderboard later while still playing offline.
-   - **64-bit Only (`arm64-v8a`)**: Configured with `abiFilters += listOf("arm64-v8a")` and CMake flexible page size alignment.
-   - **MametchiGP UI & Custom Adaptive Icon**: Streamlined Cream (`#FAF4E6`) & Deep Navy (`#162B4D`) typography-first layout with zero preview bloat and custom Mametchi launcher icon.
-   - **3-Tab Compose Launcher** (`org.dolphinemu.dolphinemu.opengp.*` + `ui.main.MainActivity`):
-     - **Games**: Compact `segaboot.gcm` Triforce IPL BIOS bar & SAF importer (`User/Triforce/segaboot.gcm`), GP2 / GP1 game switcher (`GGPE02` / `GGPE01`), SAF `.iso`/`.gcm`/`.chd` header & `main.dol` SHA-1 verifier, **Play**, and **Test Menu** boot.
-     - **Mario Cards**: Local 3×69-byte Sanwa CRP-1231LR `.bin` card & Time Attack ghost `.bin` manager (`User/Triforce/cards/` & `ghosts/`).
-     - **Settings**: 7-page cabinet & graphics settings synced directly to Dolphin's `NativeConfig` (`SerialPort1 = 6`, `SIDevice0 = 11`, `TriforceIPRedirections = 0.0.0.0/0=127.0.0.1`, Vulkan/OGL, Aspect Ratio, EFB Scale, VSync, Audio Volume, FPS HUD, Touch/Gyro/Gamepad controls, CameraX NamCam2 preview, Local Wi-Fi LAN discovery).
-   - **In-Game `SurfaceView` + Arcade Touch Overlay** (`EmulationActivity.kt` + `TriforceEmulationOverlay.kt`):
-     - Runs Dolphin's native `EmulationFragment` `SurfaceView` with MametchiGP's collapsible **13-control arcade touch deck** (`SteerLeft`, `SteerRight`, draggable `TouchWheel`, optional Accelerometer tilt, `Gas`, `Brake`, `Item`, `Cancel`, `Start`, `Coin`, `Service`, `Test`, `Pause`, `FPS`), Cream & Navy Pause Card, Quick Save/Load, Reset, and live Settings sheet bridged via `InputOverrider.registerGameCube(0)` + synthetic operator keys (`KEYCODE_5`, `KEYCODE_F1`, `KEYCODE_F2`).
-2. **`app/`** — Standalone MametchiGP Compose app preserved cleanly at the workspace root.
+The repository contains two modules: a standalone Compose application (`app/`) for disc verification, card/ghost management, and cabinet configuration, and a merged Dolphin Android frontend (`triforce-engine/Source/Android/`) that compiles against Dolphin's native C++ Triforce (`AM Baseboard`) core.
 
 ---
 
-## How to Merge & Build in Android Studio
+## Repository Structure
 
-1. Clone **`https://github.com/dolphin-emu/dolphin`** locally **including recursive submodules** (`git clone --recursive https://github.com/dolphin-emu/dolphin.git`).
-2. Replace `Source/Android/` inside that Dolphin clone with **`triforce-engine/Source/Android/`** from this workspace.
-3. Open the `Source/Android/` folder in **Android Studio**.
-4. In **SDK Manager → SDK Tools**, ensure **Android NDK (`30.0.15729638`)** and **CMake (`3.25.0+`)** are installed, then sync Gradle and build/run on your `arm64-v8a` Android device (**Build → Build APK(s)** or **Run**).
+### `app/` (Standalone Compose Module)
 
-## Setup on Your Android Device
+Standalone Android application (`com.aistudio.opengp.mkgpzr`, `minSdk 26`, `targetSdk 36`) compiled directly from the root Gradle project. It serves as the launcher, asset manager, and configuration interface without an embedded emulator core.
 
-1. Install the compiled `arm64-v8a` APK.
-2. On the **Games** tab, tap **Import** on the **Triforce BIOS** strip and select your legally obtained **`segaboot.gcm`**.
-3. Tap **Verify ISO / CHD** and select your **Mario Kart Arcade GP** (`GGPE01`) or **Mario Kart Arcade GP 2** (`GGPE02`) image, then press **Play**.
+- **Games Library**: Verifies `.iso`, `.gcm`, and `.chd` disc headers and computes `main.dol` SHA-1 checksums against known `GGPE02` (`MK2100-4-NA-MPR0-A36`) and `GGPE01` (`MKA3B8`) dumps via Storage Access Framework (SAF).
+- **Mario Cards & Ghosts**: Manages local 3x69-byte (207-byte) Sanwa CRP-1231LR `.bin` card files and Time Attack ghost `.bin` files (`user/cards/`, `user/ghosts/`).
+- **Triforce Hardware Config**: Syncs launcher settings to Dolphin `NativeConfig` (`SerialPort1 = 6`, `SIDevice0 = 11`, `TriforceIPRedirections = 0.0.0.0/0=127.0.0.1`, Vulkan/OpenGL backend, EFB scale, aspect ratio, VSync, audio volume).
+- **BIOS & Boot Flow**: Adds SAF import for `segaboot.gcm` (~2 MiB Triforce IPL BIOS) to `User/Triforce/segaboot.gcm`, plus **Play** and **Test Menu** launch actions.
 
-## Legal
+---
 
-This repository contains **no copyrighted game code, BIOS files (`segaboot.gcm`), ROMs, or disc ISOs**. Provide your own legally obtained Triforce dumps and BIOS.
+## Building
+
+### Option A: Standalone Launcher (`app/`)
+
+Open the repository root in Android Studio or build from the command line:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+This APK does not execute Triforce games; it verifies disc images and manages local cards, ghosts, and cabinet configuration.
+
+### Option B: Playable Triforce APK (`triforce-engine/`)
+
+Because Dolphin's C++ core (`Source/Core/`, `Externals/`, and the root `CMakeLists.txt`) is not vendored here, the playable APK must be built inside a `dolphin-emu/dolphin` checkout:
+
+1. Clone Dolphin with all submodules:
+
+   ```bash
+   git clone --recursive https://github.com/dolphin-emu/dolphin.git
+   ```
+
+2. Replace `Source/Android/` in the cloned repository with `triforce-engine/Source/Android/` from this workspace.
+3. Open `Source/Android/` in Android Studio.
+4. In **SDK Manager -> SDK Tools**, install **CMake** (`3.25.0+`) and **Android NDK** (`30.0.15729638`, or update `ndkVersion` in `app/build.gradle.kts` to match another installed NDK r30 build such as `30.0.16248370`).
+5. Sync Gradle and build or run the `arm64-v8a` target.
+
+---
+
+## Device Setup (`triforce-engine` Build)
+
+1. Install the compiled `arm64-v8a` APK on an Android device.
+2. In the **Games** tab, tap the **Triforce BIOS** strip and select your `segaboot.gcm` (~2 MiB) file to copy it to `User/Triforce/segaboot.gcm` (recommended for Test Menu access and full IPL checks).
+3. Tap **Verify ISO / CHD** and select your `GGPE01` or `GGPE02` image, then tap **Play** or **Test Menu**.
+
+---
+
+## License and Legal
+
+Licensed under the GNU General Public License v3.0 or later; see [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+This repository does not include any game binaries, disc images, or Triforce BIOS (`segaboot.gcm`) files. Users must supply their own legally obtained dumps.
