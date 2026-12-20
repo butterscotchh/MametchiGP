@@ -402,7 +402,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
         Hotkeys.setEnabled(true)
         if (NativeLibrary.IsRunning()) {
-            DolphinTriforceBridge.registerInputOverride()
+            DolphinTriforceBridge.registerInputOverride(force = true)
         }
         openGpPausedState = hasUserPausedEmulation
     }

@@ -317,6 +317,9 @@ object DolphinTriforceBridge {
     @Volatile
     private var isOverrideRegistered: Boolean = false
 
+    @Volatile
+    private var activeSensorDevice: String = "Android/0/Device Sensors"
+
     fun setDolphinOverlayEnabled(enabled: Boolean) {
         if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
         runCatching {
@@ -329,8 +332,8 @@ object DolphinTriforceBridge {
     /**
      * Ensures GCPad 0 has a valid default device, enabled groups, and complete Touchscreen +
      * Triforce Coin / Service / Test bindings synced with C++ ControlReferences.
-     * Binding Triforce Coin -> Touchscreen Z (GCPAD_Z_BUTTON), Service -> X (GCPAD_X_BUTTON),
-     * and Test -> Y (GCPAD_Y_BUTTON) makes inputs work in both MametchiGP and Dolphin overlays.
+     * Preserves Dolphin's native Device Sensors (`Accel Down`) shake-to-coin and physical keyboard
+     * bindings while also attaching Virtual / Touchscreen mappings when available.
      */
     fun ensureTriforceControllerBindings() {
         if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
@@ -346,6 +349,26 @@ object DolphinTriforceBridge {
             val touchInputs = runCatching {
                 ControllerInterface.getDevice(touchDevice)?.getInputs()?.map { it.getName() }.orEmpty()
             }.getOrDefault(emptyList())
+
+            val sensorDevice = allDevices.firstOrNull {
+                it.equals("Android/0/Device Sensors", ignoreCase = true)
+            } ?: allDevices.firstOrNull {
+                it.contains("Device Sensors", ignoreCase = true)
+            }
+            if (!sensorDevice.isNullOrBlank()) {
+                activeSensorDevice = sensorDevice
+            }
+
+            val virtualDevice = allDevices.firstOrNull {
+                it.equals("Android/0/Virtual", ignoreCase = true)
+            } ?: allDevices.firstOrNull {
+                it.endsWith("/Virtual", ignoreCase = true)
+            }
+            val virtualInputs = if (virtualDevice != null) {
+                runCatching {
+                    ControllerInterface.getDevice(virtualDevice)?.getInputs()?.map { it.getName() }.orEmpty()
+                }.getOrDefault(emptyList())
+            } else emptyList()
 
             val keyboardDevice = allDevices.firstOrNull {
                 it.contains("Keyboard", ignoreCase = true)
@@ -374,7 +397,7 @@ object DolphinTriforceBridge {
             var changed = false
             var defaultDeviceChanged = false
             val initialDefault = gcPad.getDefaultDevice()
-            if (initialDefault.isBlank()) {
+            if (initialDefault.isBlank() || (touchInputs.isNotEmpty() && initialDefault != touchDevice)) {
                 gcPad.setDefaultDevice(touchDevice)
                 defaultDeviceChanged = true
                 changed = true
@@ -473,15 +496,30 @@ object DolphinTriforceBridge {
                 buildExpr(keyboardDevice, keyboardInputs, "F2", "KEYCODE_F2")
             } else null
 
+            val virtual5Expr = if (virtualDevice != null) {
+                buildExpr(virtualDevice, virtualInputs, "5", "KEYCODE_5")
+            } else null
+            val virtualF1Expr = if (virtualDevice != null) {
+                buildExpr(virtualDevice, virtualInputs, "F1", "KEYCODE_F1")
+            } else null
+            val virtualF2Expr = if (virtualDevice != null) {
+                buildExpr(virtualDevice, virtualInputs, "F2", "KEYCODE_F2")
+            } else null
+
+            val sensorCoinExpr = if (!sensorDevice.isNullOrBlank()) {
+                "pulse(`$sensorDevice:Accel Down` > 15, 0.1)"
+            } else null
+
             val debugDump = StringBuilder()
 
             for (g in 0 until groupCount) {
                 val group = gcPad.getGroup(g)
                 val groupName = group.getUiName()
                 val groupType = group.getGroupType()
+                val groupDef = group.getDefaultEnabledValue()
                 val groupNameLower = groupName.lowercase()
 
-                if (group.getDefaultEnabledValue() != ControlGroup.DEFAULT_ENABLED_ALWAYS &&
+                if (groupDef != ControlGroup.DEFAULT_ENABLED_ALWAYS &&
                     !group.getEnabled() &&
                     (groupNameLower.contains("triforce") ||
                         groupNameLower.contains("button") ||
@@ -494,7 +532,7 @@ object DolphinTriforceBridge {
                     changed = true
                 }
 
-                debugDump.append("[Group:$groupName(t=$groupType,en=${group.getEnabled()}) ")
+                debugDump.append("[Group:$groupName(t=$groupType,def=$groupDef,en=${group.getEnabled()}) ")
 
                 val ctrlCount = group.getControlCount()
                 for (c in 0 until ctrlCount) {
@@ -527,11 +565,11 @@ object DolphinTriforceBridge {
                             "r-analog", "r analog" -> touchRAnalogExpr
                             else -> null
                         }
-                        groupNameLower.contains("main stick") -> when (name) {
-                            "up" -> buildExpr(touchDevice, touchInputs, "Main Stick Up", "Main Up", "Main Stick Y+", "Up")
-                            "down" -> buildExpr(touchDevice, touchInputs, "Main Stick Down", "Main Down", "Main Stick Y-", "Down")
-                            "left" -> buildExpr(touchDevice, touchInputs, "Main Stick Left", "Main Left", "Main Stick X-", "Left")
-                            "right" -> buildExpr(touchDevice, touchInputs, "Main Stick Right", "Main Right", "Main Stick X+", "Right")
+                        groupNameLower.contains("control stick") || groupNameLower.contains("main stick") -> when (name) {
+                            "up" -> buildExpr(touchDevice, touchInputs, "Control Stick Up", "Main Stick Up", "Main Up", "Main Stick Y+", "Up")
+                            "down" -> buildExpr(touchDevice, touchInputs, "Control Stick Down", "Main Stick Down", "Main Down", "Main Stick Y-", "Down")
+                            "left" -> buildExpr(touchDevice, touchInputs, "Control Stick Left", "Main Stick Left", "Main Left", "Main Stick X-", "Left")
+                            "right" -> buildExpr(touchDevice, touchInputs, "Control Stick Right", "Main Stick Right", "Main Right", "Main Stick X+", "Right")
                             else -> null
                         }
                         groupNameLower.contains("d-pad") || groupNameLower.contains("dpad") -> when (name) {
@@ -550,23 +588,47 @@ object DolphinTriforceBridge {
                         name.contains("test") -> keyF2Expr
                         else -> null
                     }
+                    val extraVirtualExpr: String? = when {
+                        name.contains("coin") -> virtual5Expr
+                        name.contains("service") -> virtualF1Expr
+                        name.contains("test") -> virtualF2Expr
+                        else -> null
+                    }
+                    val extraSensorExpr: String? = when {
+                        name.contains("coin") && !current.contains("Accel Down", ignoreCase = true) -> sensorCoinExpr
+                        else -> null
+                    }
 
-                    val updated = if (desiredTouchExpr != null || extraKeyExpr != null ||
+                    val updated = if (desiredTouchExpr != null ||
+                        extraKeyExpr != null ||
+                        extraVirtualExpr != null ||
+                        extraSensorExpr != null ||
                         staleBareTokens.any { current.contains(it) }
                     ) {
-                        mergeExpressions(current, desiredTouchExpr, extraKeyExpr)
+                        mergeExpressions(current, extraSensorExpr, desiredTouchExpr, extraKeyExpr, extraVirtualExpr)
                     } else {
                         current
                     }
 
+                    var finalExpr = current
                     if (updated != current) {
-                        ref.setExpression(updated)
-                        gcPad.updateSingleControlReference(ref)
-                        changed = true
+                        val exprError = ref.setExpression(updated)
+                        if (exprError == null) {
+                            gcPad.updateSingleControlReference(ref)
+                            finalExpr = updated
+                            changed = true
+                        } else {
+                            Log.w(
+                                "MametchiGPInput",
+                                "setExpression rejected for $groupName/$uiName expr='$updated': $exprError"
+                            )
+                            ref.setExpression(current)
+                            gcPad.updateSingleControlReference(ref)
+                        }
                     } else if (defaultDeviceChanged) {
                         gcPad.updateSingleControlReference(ref)
                     }
-                    debugDump.append("$uiName='$updated' ")
+                    debugDump.append("$uiName='$finalExpr' ")
                 }
                 debugDump.append("] ")
             }
@@ -580,7 +642,9 @@ object DolphinTriforceBridge {
                     "si0=${IntSetting.MAIN_SI_DEVICE_0.int} overlayGc=${IntSetting.MAIN_OVERLAY_GC_CONTROLLER.int} " +
                     "showOverlay=${BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean} " +
                     "defaultDevice='${gcPad.getDefaultDevice()}' touchDevice='$touchDevice' " +
-                    "touchInputs=$touchInputs devices=$allDevices changed=$changed groups=$debugDump"
+                    "sensorDevice='$activeSensorDevice' virtualDevice='$virtualDevice' " +
+                    "touchInputs=$touchInputs virtualInputs=$virtualInputs keyboardInputs=$keyboardInputs " +
+                    "devices=$allDevices changed=$changed groups=$debugDump"
             )
         }.onFailure { err ->
             Log.e("MametchiGPInput", "ensureTriforceControllerBindings failed", err)
@@ -672,6 +736,7 @@ object DolphinTriforceBridge {
                 CabinetControl.SteerRight -> InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_DPAD_RIGHT, value)
                 CabinetControl.Coin -> {
                     InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_Z_BUTTON, value)
+                    dispatchSensorCoin(pressed)
                     dispatchSyntheticKey(KeyEvent.KEYCODE_5, pressed)
                 }
                 CabinetControl.Service -> {
@@ -695,22 +760,72 @@ object DolphinTriforceBridge {
         }
     }
 
+    /**
+     * Triggers Dolphin Triforce's native default Coin binding:
+     * `pulse(\`Android/0/Device Sensors:Accel Down\` > 15, 0.1)`.
+     * Dolphin maps negative Z acceleration to positive "Accel Down".
+     */
+    private fun dispatchSensorCoin(pressed: Boolean) {
+        val sensorQualifier = activeSensorDevice.ifBlank { "Android/0/Device Sensors" }
+        val value = if (pressed) -25f else 0f
+        runCatching {
+            ControllerInterface.dispatchSensorEvent(sensorQualifier, "Accel Down", value)
+        }.onFailure { err ->
+            Log.w("MametchiGPInput", "dispatchSensorCoin failed for '$sensorQualifier'", err)
+        }
+    }
+
+    private fun findTargetKeyboardDeviceIds(): List<Int> {
+        val ids = linkedSetOf<Int>()
+        val ciDevices = runCatching { ControllerInterface.getAllDeviceStrings().toList() }
+            .getOrDefault(emptyList())
+        val ciKeyboardNames = ciDevices
+            .filter {
+                it.contains("keyboard", ignoreCase = true) ||
+                    it.endsWith("/Virtual", ignoreCase = true)
+            }
+            .map { it.substringAfterLast('/') }
+            .toSet()
+
+        runCatching {
+            for (devId in InputDevice.getDeviceIds()) {
+                val device = InputDevice.getDevice(devId) ?: continue
+                val isPowerButton = device.name.contains("power", ignoreCase = true)
+                if (isPowerButton) continue
+                val hasKeyboardSource =
+                    (device.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+                val matchesCiKeyboard = ciKeyboardNames.any {
+                    it.equals(device.name, ignoreCase = true)
+                }
+                if (matchesCiKeyboard ||
+                    (hasKeyboardSource && device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+                ) {
+                    ids.add(devId)
+                }
+            }
+        }
+        ids.add(KeyCharacterMap.VIRTUAL_KEYBOARD)
+        return ids.toList()
+    }
+
     private fun dispatchSyntheticKey(keyCode: Int, pressed: Boolean) {
         val now = SystemClock.uptimeMillis()
         val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-        val event = KeyEvent(
-            now,
-            now,
-            action,
-            keyCode,
-            0,
-            0,
-            KeyCharacterMap.VIRTUAL_KEYBOARD,
-            0,
-            0,
-            InputDevice.SOURCE_KEYBOARD
-        )
-        ControllerInterface.dispatchKeyEvent(event)
+        for (devId in findTargetKeyboardDeviceIds()) {
+            val event = KeyEvent(
+                now,
+                now,
+                action,
+                keyCode,
+                0,
+                0,
+                devId,
+                0,
+                0,
+                InputDevice.SOURCE_KEYBOARD
+            )
+            ControllerInterface.dispatchKeyEvent(event)
+        }
     }
 
     fun triggerHapticPulse(context: Context, forceFeedbackPercent: Int, strong: Boolean = false) {
