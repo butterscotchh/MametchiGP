@@ -18,7 +18,7 @@ class CardFolderRepository(private val context: Context) {
         if (DirectoryInitialization.areDolphinDirectoriesReady()) {
             File(DirectoryInitialization.getUserDirectory())
         } else {
-            File(DirectoryInitialization.getUserDirectoryPath(context) ?: context.filesDir)
+            DirectoryInitialization.getUserDirectoryPath(context) ?: context.filesDir
         }
 
     private fun rootBase(): File = File(userRoot(), "Triforce")
