@@ -5,8 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
+import android.os.SystemClock
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +136,12 @@ object DolphinTriforceBridge {
             BooleanSetting.MAIN_ANALYTICS_PERMISSION_ASKED.setBoolean(NativeConfig.LAYER_BASE, true)
             BooleanSetting.ACHIEVEMENTS_ENABLED.setBoolean(NativeConfig.LAYER_BASE, false)
 
+            // Force fullscreen edge-to-edge display inside cutout area with scaled EFB copies
+            BooleanSetting.MAIN_EXPAND_TO_CUTOUT_AREA.setBoolean(NativeConfig.LAYER_BASE, true)
+            BooleanSetting.GFX_CROP_TO_ASPECT_RATIO.setBoolean(NativeConfig.LAYER_BASE, false)
+            BooleanSetting.GFX_CROP_CUSTOM.setBoolean(NativeConfig.LAYER_BASE, false)
+            BooleanSetting.GFX_HACK_COPY_EFB_SCALED.setBoolean(NativeConfig.LAYER_BASE, true)
+
             // Graphics backend (only editable when emulation isn't running)
             if (NativeLibrary.IsUninitialized()) {
                 val backend = when (settings.graphicsApi) {
@@ -142,12 +151,12 @@ object DolphinTriforceBridge {
                 StringSetting.MAIN_GFX_BACKEND.setString(NativeConfig.LAYER_BASE, backend)
             }
 
-            // Runtime-safe graphics tweaks
+            // Runtime-safe graphics tweaks (3 = Stretch to Window in Dolphin arrays.xml)
             val dolphinAspect = when (settings.aspect) {
-                AspectRatio.Auto -> 0
+                AspectRatio.Stretch, AspectRatio.Wide21x9 -> 3
                 AspectRatio.Wide16x9, AspectRatio.Wide16x10 -> 1
                 AspectRatio.Original -> 2
-                AspectRatio.Wide21x9 -> 3
+                AspectRatio.Auto -> if (settings.fullscreen) 3 else 0
             }
             IntSetting.GFX_ASPECT_RATIO.setInt(NativeConfig.LAYER_BASE, dolphinAspect)
             IntSetting.GFX_EFB_SCALE.setInt(
@@ -298,9 +307,13 @@ object DolphinTriforceBridge {
         return out.toString().trimEnd() + if (out.isNotBlank()) "\n" else ""
     }
 
+    @Volatile
+    private var isOverrideRegistered: Boolean = false
+
     /**
-     * Ensures Triforce Coin / Service / Test controls on GCPad 0 have keyboard & button fallbacks
-     * configured in Dolphin's input profile if currently blank.
+     * Ensures Triforce Coin / Service / Test controls on GCPad 0 accept both Dolphin virtual
+     * keyboard fallbacks and standard button codes so touch controls always register even if
+     * an older GCPadNew.ini already had blank or mismatched expressions.
      */
     fun ensureTriforceControllerBindings() {
         if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
@@ -315,15 +328,26 @@ object DolphinTriforceBridge {
                     val control = group.getControl(c)
                     val name = control.getUiName().lowercase()
                     val ref = control.getControlReference()
-                    if (ref.isInput() && ref.getExpression().isBlank()) {
-                        val fallbackExpr = when {
-                            name.contains("coin") -> "`KEYCODE_5` | `KEYCODE_C` | `BUTTON_SELECT`"
-                            name.contains("service") -> "`KEYCODE_F1`"
-                            name.contains("test") -> "`KEYCODE_F2`"
-                            else -> null
+                    if (!ref.isInput()) continue
+                    val current = ref.getExpression().trim()
+                    val requiredToken = when {
+                        name.contains("coin") -> "`KEYCODE_5`"
+                        name.contains("service") -> "`KEYCODE_F1`"
+                        name.contains("test") -> "`KEYCODE_F2`"
+                        else -> null
+                    }
+                    if (requiredToken != null) {
+                        val updated = when {
+                            current.isBlank() -> when {
+                                name.contains("coin") -> "`KEYCODE_5` | `KEYCODE_C` | `BUTTON_SELECT`"
+                                name.contains("service") -> "`KEYCODE_F1`"
+                                else -> "`KEYCODE_F2`"
+                            }
+                            !current.contains(requiredToken) -> "$current | $requiredToken"
+                            else -> current
                         }
-                        if (fallbackExpr != null) {
-                            ref.setExpression(fallbackExpr)
+                        if (updated != current) {
+                            ref.setExpression(updated)
                             gcPad.updateSingleControlReference(ref)
                             changed = true
                         }
@@ -347,6 +371,7 @@ object DolphinTriforceBridge {
         applySettingsToDolphin(settings, controls, showFpsOverlay)
         ensureCameraBypassPatches(settings.bypassCameraCheck)
         ensureTriforceControllerBindings()
+        isOverrideRegistered = false
         val intent = Intent(activity, EmulationActivity::class.java).apply {
             putExtra(EmulationActivity.EXTRA_SELECTED_GAMES, arrayOf(gamePathOrUri))
             putExtra(EmulationActivity.EXTRA_RIIVOLUTION, false)
@@ -355,9 +380,11 @@ object DolphinTriforceBridge {
         activity.startActivity(intent)
     }
 
-    fun registerInputOverride() {
+    fun registerInputOverride(force: Boolean = false) {
+        if (!force && isOverrideRegistered) return
         runCatching {
             InputOverrider.registerGameCube(0)
+            isOverrideRegistered = true
         }
     }
 
@@ -365,10 +392,19 @@ object DolphinTriforceBridge {
         runCatching {
             InputOverrider.unregisterGameCube(0)
         }
+        isOverrideRegistered = false
+    }
+
+    private fun ensureInputReady(): Boolean {
+        if (!NativeLibrary.IsRunning()) return false
+        if (!isOverrideRegistered) {
+            registerInputOverride(force = true)
+        }
+        return true
     }
 
     fun sendAnalogState(steer: Float, gas: Float, brake: Float) {
-        if (!NativeLibrary.IsRunning()) return
+        if (!ensureInputReady()) return
         val clampedSteer = steer.coerceIn(-1f, 1f).toDouble()
         val clampedGas = gas.coerceIn(0f, 1f).toDouble()
         val clampedBrake = brake.coerceIn(0f, 1f).toDouble()
@@ -379,19 +415,19 @@ object DolphinTriforceBridge {
             InputOverrider.setControlState(
                 0,
                 InputOverrider.ControlId.GCPAD_R_DIGITAL,
-                if (clampedGas > 0.25) 1.0 else 0.0
+                if (clampedGas > 0.2f) 1.0 else 0.0
             )
             InputOverrider.setControlState(0, InputOverrider.ControlId.GCPAD_L_ANALOG, clampedBrake)
             InputOverrider.setControlState(
                 0,
                 InputOverrider.ControlId.GCPAD_L_DIGITAL,
-                if (clampedBrake > 0.25) 1.0 else 0.0
+                if (clampedBrake > 0.2f) 1.0 else 0.0
             )
         }
     }
 
     fun setDigitalButton(control: CabinetControl, pressed: Boolean) {
-        if (!NativeLibrary.IsRunning()) return
+        if (!ensureInputReady()) return
         val value = if (pressed) 1.0 else 0.0
         runCatching {
             when (control) {
@@ -426,8 +462,21 @@ object DolphinTriforceBridge {
     }
 
     private fun dispatchSyntheticKey(keyCode: Int, pressed: Boolean) {
+        val now = SystemClock.uptimeMillis()
         val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-        ControllerInterface.dispatchKeyEvent(KeyEvent(action, keyCode))
+        val event = KeyEvent(
+            now,
+            now,
+            action,
+            keyCode,
+            0,
+            0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0,
+            0,
+            InputDevice.SOURCE_KEYBOARD
+        )
+        ControllerInterface.dispatchKeyEvent(event)
     }
 
     fun triggerHapticPulse(context: Context, forceFeedbackPercent: Int, strong: Boolean = false) {

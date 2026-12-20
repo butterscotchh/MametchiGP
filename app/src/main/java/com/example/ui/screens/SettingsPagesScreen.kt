@@ -75,6 +75,7 @@ import com.example.model.GhostChoice
 import com.example.model.GraphicsApi
 import com.example.model.OPENGP_VERSION
 import com.example.model.OpenGpSettings
+import com.example.model.OverlayLayoutConfig
 import com.example.ui.components.ButtonKind
 import com.example.ui.components.NamCamTestPattern
 import com.example.ui.components.OpenGpDivider
@@ -589,10 +590,43 @@ private fun ControlsSettingsSection(
                 checked = controls.gyroSteeringEnabled,
                 onCheckedChange = { v -> onUpdateControls { it.copy(gyroSteeringEnabled = v) } }
             )
+            OpenGpSettingSliderRow(
+                label = "Button opacity",
+                help = "Transparency of the floating on-screen arcade buttons.",
+                value = (controls.overlayLayout.opacity * 100f),
+                valueRange = 20f..100f,
+                step = 5f,
+                valueText = "${(controls.overlayLayout.opacity * 100f).roundToInt()}%",
+                onValueChange = { v ->
+                    onUpdateControls {
+                        it.copy(overlayLayout = it.overlayLayout.copy(opacity = (v / 100f).coerceIn(0.20f, 1.0f)))
+                    }
+                }
+            )
+            OpenGpSettingSliderRow(
+                label = "Button size",
+                help = "Overall scale for all floating buttons. You can also drag and resize each button individually inside the pause menu.",
+                value = controls.overlayLayout.globalScale,
+                valueRange = 0.65f..1.45f,
+                step = 0.05f,
+                valueText = String.format(java.util.Locale.US, "%.2f×", controls.overlayLayout.globalScale),
+                onValueChange = { v ->
+                    onUpdateControls {
+                        it.copy(overlayLayout = it.overlayLayout.copy(globalScale = v.coerceIn(0.65f, 1.45f)))
+                    }
+                }
+            )
+            OpenGpSettingButtonRow(
+                label = "Button layout",
+                help = "Restore all floating button positions, sizes, and opacity back to defaults.",
+                buttonLabel = "Reset layout",
+                kind = ButtonKind.Quiet,
+                onClick = { onUpdateControls { it.copy(overlayLayout = OverlayLayoutConfig()) } }
+            )
         }
 
         CabinetControl.entries.forEach { ctrl ->
-            if (controls.activeDevice == DeviceKind.Keyboard && ctrl.isAxis) return@forEach
+            if ((controls.activeDevice == DeviceKind.Keyboard || controls.activeDevice == DeviceKind.Touch) && ctrl.isAxis) return@forEach
             val boundList = controls.bindings[controls.activeDevice]?.get(ctrl).orEmpty()
             Surface(
                 color = OpenGpPalette.CreamCard,
@@ -666,45 +700,19 @@ private fun ControlsSettingsSection(
                 valueText = String.format(java.util.Locale.US, "%.1f", controls.steerSpeed),
                 onValueChange = { v -> onUpdateControls { it.copy(steerSpeed = v) } }
             )
-        } else if (controls.activeDevice == DeviceKind.Gamepad || controls.activeDevice == DeviceKind.Wheel) {
-            val dz = if (controls.activeDevice == DeviceKind.Gamepad) controls.gamepadDeadzonePercent else controls.wheelDeadzonePercent
+        } else if (controls.activeDevice == DeviceKind.Gamepad) {
+            val dz = controls.gamepadDeadzonePercent
             OpenGpSettingSliderRow(
                 label = "Dead zone",
-                help = "How far a stick or wheel moves before the game reads the input.",
+                help = "How far a stick moves before the game reads the input.",
                 value = dz.toFloat(),
                 valueRange = 0f..50f,
                 step = 1f,
                 valueText = "$dz%",
                 onValueChange = { v ->
-                    onUpdateControls {
-                        if (controls.activeDevice == DeviceKind.Gamepad) it.copy(gamepadDeadzonePercent = v.roundToInt())
-                        else it.copy(wheelDeadzonePercent = v.roundToInt())
-                    }
+                    onUpdateControls { it.copy(gamepadDeadzonePercent = v.roundToInt()) }
                 }
             )
-            if (controls.activeDevice == DeviceKind.Wheel) {
-                OpenGpSettingSliderRow(
-                    label = "Wheel rotation",
-                    help = "How far your wheel turns from lock to lock (most turn 900°).",
-                    value = controls.wheelRotationDeg.toFloat(),
-                    valueRange = 180f..1080f,
-                    step = 10f,
-                    valueText = "${controls.wheelRotationDeg}°",
-                    onValueChange = { v ->
-                        val rot = v.roundToInt()
-                        onUpdateControls { it.copy(wheelRotationDeg = rot, wheelRangeDeg = it.wheelRangeDeg.coerceAtMost(rot)) }
-                    }
-                )
-                OpenGpSettingSliderRow(
-                    label = "Steering range",
-                    help = "How far you turn your wheel for full lock. Arcade cabinets turn ~270°.",
-                    value = controls.wheelRangeDeg.toFloat(),
-                    valueRange = 90f..controls.wheelRotationDeg.toFloat(),
-                    step = 10f,
-                    valueText = "${controls.wheelRangeDeg}°",
-                    onValueChange = { v -> onUpdateControls { it.copy(wheelRangeDeg = v.roundToInt()) } }
-                )
-            }
         }
 
         OpenGpSettingSliderRow(
@@ -778,7 +786,7 @@ private fun ControlsSettingsSection(
             onDismissRequest = { confirmRestore = false },
             containerColor = OpenGpPalette.CreamCard,
             title = { Text("Restore default controls?", color = OpenGpPalette.Navy) },
-            text = { Text("This resets all touch, gamepad, keyboard, and wheel bindings and cannot be undone.", color = OpenGpPalette.Dim) },
+            text = { Text("This resets all touch, gamepad, and keyboard bindings and cannot be undone.", color = OpenGpPalette.Dim) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = false

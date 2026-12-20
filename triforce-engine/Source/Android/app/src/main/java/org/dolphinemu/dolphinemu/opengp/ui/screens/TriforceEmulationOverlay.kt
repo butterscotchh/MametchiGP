@@ -5,12 +5,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -40,6 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,18 +57,24 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
@@ -71,17 +82,48 @@ import org.dolphinemu.dolphinemu.opengp.model.CabinetControl
 import org.dolphinemu.dolphinemu.opengp.model.ControlsConfig
 import org.dolphinemu.dolphinemu.opengp.model.DeviceKind
 import org.dolphinemu.dolphinemu.opengp.model.OpenGpSettings
+import org.dolphinemu.dolphinemu.opengp.model.OverlayButtonPlacement
+import org.dolphinemu.dolphinemu.opengp.model.OverlayLayoutConfig
 import org.dolphinemu.dolphinemu.opengp.ui.components.ButtonKind
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpBigButton
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpPillButton
 import org.dolphinemu.dolphinemu.opengp.ui.theme.OpenGpPalette
 import org.dolphinemu.dolphinemu.opengp.viewmodel.OpenGpUiState
+import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class EmulationOverlayDialog { None, PauseCard, Settings }
 private enum class EmulationConfirmAction { None, Reset, Quit }
 
-private const val FLOATING_ALPHA_IDLE = 0.50f
-private const val FLOATING_ALPHA_PRESSED = 0.88f
+private const val MIN_PULSE_MS = 150L
+private const val PRESSED_ALPHA_BOOST = 0.94f
+
+private object OverlayBtnId {
+    const val COIN = "coin"
+    const val START = "start"
+    const val SVC = "svc"
+    const val TEST = "test"
+    const val LEFT = "left"
+    const val RIGHT = "right"
+    const val BACK = "back"
+    const val ITEM = "item"
+    const val BRAKE = "brake"
+    const val GAS = "gas"
+
+    fun displayName(id: String): String = when (id) {
+        COIN -> "COIN"
+        START -> "START"
+        SVC -> "SVC"
+        TEST -> "TEST"
+        LEFT -> "LEFT"
+        RIGHT -> "RIGHT"
+        BACK -> "BACK"
+        ITEM -> "ITEM"
+        BRAKE -> "BRAKE"
+        GAS -> "GAS"
+        else -> "All Buttons"
+    }
+}
 
 @Composable
 fun TriforceEmulationOverlay(
@@ -106,36 +148,65 @@ fun TriforceEmulationOverlay(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
     var showTouchDeck by remember { mutableStateOf(true) }
+    var isEditingLayout by remember { mutableStateOf(false) }
+    var selectedEditId by remember { mutableStateOf<String?>(null) }
+    var draftLayout by remember { mutableStateOf(state.controls.overlayLayout) }
     var confirmAction by remember { mutableStateOf(EmulationConfirmAction.None) }
+
+    // Real-time multi-touch states
     var tiltSteer by remember { mutableFloatStateOf(0f) }
+    var steerLeftPressed by remember { mutableStateOf(false) }
+    var steerRightPressed by remember { mutableStateOf(false) }
+    var gasPressed by remember { mutableStateOf(false) }
+    var brakePressed by remember { mutableStateOf(false) }
+    var itemPressed by remember { mutableStateOf(false) }
+    var cancelPressed by remember { mutableStateOf(false) }
+    var startPressed by remember { mutableStateOf(false) }
+    var coinPressed by remember { mutableStateOf(false) }
+    var servicePressed by remember { mutableStateOf(false) }
+    var testPressed by remember { mutableStateOf(false) }
 
-    val steerLeftInteraction = remember { MutableInteractionSource() }
-    val steerRightInteraction = remember { MutableInteractionSource() }
-    val gasInteraction = remember { MutableInteractionSource() }
-    val brakeInteraction = remember { MutableInteractionSource() }
-    val itemInteraction = remember { MutableInteractionSource() }
-    val cancelInteraction = remember { MutableInteractionSource() }
-    val startInteraction = remember { MutableInteractionSource() }
-    val coinInteraction = remember { MutableInteractionSource() }
-    val serviceInteraction = remember { MutableInteractionSource() }
-    val testInteraction = remember { MutableInteractionSource() }
+    val activeLayout = if (isEditingLayout) draftLayout else state.controls.overlayLayout
+    val idleAlpha = activeLayout.opacity.coerceIn(0.20f, 1.0f)
+    val globalScale = activeLayout.globalScale.coerceIn(0.65f, 1.45f)
 
-    val steerLeftPressed by steerLeftInteraction.collectIsPressedAsState()
-    val steerRightPressed by steerRightInteraction.collectIsPressedAsState()
-    val gasPressed by gasInteraction.collectIsPressedAsState()
-    val brakePressed by brakeInteraction.collectIsPressedAsState()
-    val itemPressed by itemInteraction.collectIsPressedAsState()
-    val cancelPressed by cancelInteraction.collectIsPressedAsState()
-    val startPressed by startInteraction.collectIsPressedAsState()
-    val coinPressed by coinInteraction.collectIsPressedAsState()
-    val servicePressed by serviceInteraction.collectIsPressedAsState()
-    val testPressed by testInteraction.collectIsPressedAsState()
+    // Keep draft synced when not editing
+    LaunchedEffect(state.controls.overlayLayout, isEditingLayout) {
+        if (!isEditingLayout) {
+            draftLayout = state.controls.overlayLayout
+        }
+    }
+
+    // Ensure Dolphin InputOverrider is registered whenever entering live play
+    LaunchedEffect(activeDialog, isEditingLayout) {
+        if (activeDialog == EmulationOverlayDialog.None && !isEditingLayout) {
+            DolphinTriforceBridge.registerInputOverride(force = true)
+        }
+    }
+
+    fun pushAnalogNow(
+        left: Boolean = steerLeftPressed,
+        right: Boolean = steerRightPressed,
+        gas: Boolean = gasPressed,
+        brake: Boolean = brakePressed,
+        tilt: Float = tiltSteer
+    ) {
+        val steer = ((if (right) 1f else 0f) - (if (left) 1f else 0f) + tilt).coerceIn(-1f, 1f)
+        DolphinTriforceBridge.sendAnalogState(
+            steer = steer,
+            gas = if (gas) 1f else 0f,
+            brake = if (brake) 1f else 0f
+        )
+    }
 
     // Optional accelerometer tilt steering synced to Dolphin GCPad 0 X axis
-    DisposableEffect(state.controls.gyroSteeringEnabled) {
-        if (!state.controls.gyroSteeringEnabled) {
+    DisposableEffect(state.controls.gyroSteeringEnabled, isEditingLayout) {
+        if (!state.controls.gyroSteeringEnabled || isEditingLayout) {
             tiltSteer = 0f
+            pushAnalogNow(tilt = 0f)
             onDispose { }
         } else {
             val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -144,6 +215,7 @@ fun TriforceEmulationOverlay(
                 override fun onSensorChanged(event: SensorEvent) {
                     val x = event.values.getOrNull(0) ?: 0f
                     tiltSteer = (-x / 6.5f).coerceIn(-1f, 1f)
+                    pushAnalogNow(tilt = tiltSteer)
                 }
 
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -153,58 +225,46 @@ fun TriforceEmulationOverlay(
             }
             onDispose {
                 sm?.unregisterListener(listener)
+                tiltSteer = 0f
             }
         }
     }
 
-    // Stream continuous analog steering + pedals to Dolphin InputOverrider
-    val combinedSteer = (
-        (if (steerRightPressed) 1f else 0f) -
-            (if (steerLeftPressed) 1f else 0f) +
-            tiltSteer
-        ).coerceIn(-1f, 1f)
-
-    LaunchedEffect(combinedSteer, gasPressed, brakePressed) {
-        DolphinTriforceBridge.sendAnalogState(
-            steer = combinedSteer,
-            gas = if (gasPressed) 1f else 0f,
-            brake = if (brakePressed) 1f else 0f
-        )
-    }
-
-    // Stream real-time digital button press/release states to Dolphin InputOverrider
-    LaunchedEffect(steerLeftPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.SteerLeft, steerLeftPressed)
-    }
-    LaunchedEffect(steerRightPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.SteerRight, steerRightPressed)
-    }
-    LaunchedEffect(itemPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Item, itemPressed)
-        if (itemPressed) DolphinTriforceBridge.triggerHapticPulse(context, state.controls.forceFeedbackPercent)
-    }
-    LaunchedEffect(cancelPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Cancel, cancelPressed)
-        if (cancelPressed) DolphinTriforceBridge.triggerHapticPulse(context, state.controls.forceFeedbackPercent)
-    }
-    LaunchedEffect(startPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Start, startPressed)
-        if (startPressed) DolphinTriforceBridge.triggerHapticPulse(context, state.controls.forceFeedbackPercent, strong = true)
-    }
-    LaunchedEffect(coinPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Coin, coinPressed)
-        if (coinPressed) DolphinTriforceBridge.triggerHapticPulse(context, state.controls.forceFeedbackPercent)
-    }
-    LaunchedEffect(servicePressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Service, servicePressed)
-    }
-    LaunchedEffect(testPressed) {
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, testPressed)
+    // Cleanly release all held controls on dispose or entering edit/menu mode
+    LaunchedEffect(activeDialog, isEditingLayout) {
+        if (activeDialog != EmulationOverlayDialog.None || isEditingLayout) {
+            steerLeftPressed = false
+            steerRightPressed = false
+            gasPressed = false
+            brakePressed = false
+            itemPressed = false
+            cancelPressed = false
+            startPressed = false
+            coinPressed = false
+            servicePressed = false
+            testPressed = false
+            DolphinTriforceBridge.sendAnalogState(0f, 0f, 0f)
+            listOf(
+                CabinetControl.SteerLeft,
+                CabinetControl.SteerRight,
+                CabinetControl.Item,
+                CabinetControl.Cancel,
+                CabinetControl.Start,
+                CabinetControl.Coin,
+                CabinetControl.Service,
+                CabinetControl.Test
+            ).forEach { DolphinTriforceBridge.setDigitalButton(it, false) }
+        }
     }
 
     BackHandler {
         when {
             confirmAction != EmulationConfirmAction.None -> confirmAction = EmulationConfirmAction.None
+            isEditingLayout -> {
+                isEditingLayout = false
+                selectedEditId = null
+                draftLayout = state.controls.overlayLayout
+            }
             activeDialog == EmulationOverlayDialog.Settings -> onSetActiveDialog(EmulationOverlayDialog.PauseCard)
             activeDialog == EmulationOverlayDialog.PauseCard -> {
                 onSetActiveDialog(EmulationOverlayDialog.None)
@@ -217,6 +277,83 @@ fun TriforceEmulationOverlay(
         }
     }
 
+    // Helper for momentary arcade buttons (guaranteed minimum pulse hold so 60Hz SI polling never drops quick taps)
+    fun bindMomentaryButton(
+        control: CabinetControl,
+        strongHaptic: Boolean = false,
+        setVisual: (Boolean) -> Unit
+    ): Pair<(Boolean) -> Unit, LongArray> {
+        val pressTimestamp = longArrayOf(0L)
+        val handler: (Boolean) -> Unit = { down ->
+            if (down) {
+                pressTimestamp[0] = SystemClock.uptimeMillis()
+                setVisual(true)
+                DolphinTriforceBridge.setDigitalButton(control, true)
+                if (control != CabinetControl.Service && control != CabinetControl.Test) {
+                    DolphinTriforceBridge.triggerHapticPulse(
+                        context = context,
+                        forceFeedbackPercent = state.controls.forceFeedbackPercent,
+                        strong = strongHaptic
+                    )
+                }
+            } else {
+                val elapsed = SystemClock.uptimeMillis() - pressTimestamp[0]
+                val remaining = (MIN_PULSE_MS - elapsed).coerceAtLeast(0L)
+                if (remaining > 0L) {
+                    scope.launch {
+                        delay(remaining)
+                        setVisual(false)
+                        DolphinTriforceBridge.setDigitalButton(control, false)
+                    }
+                } else {
+                    setVisual(false)
+                    DolphinTriforceBridge.setDigitalButton(control, false)
+                }
+            }
+        }
+        return handler to pressTimestamp
+    }
+
+    val coinAction = remember(state.controls.forceFeedbackPercent) {
+        bindMomentaryButton(CabinetControl.Coin) { coinPressed = it }.first
+    }
+    val startAction = remember(state.controls.forceFeedbackPercent) {
+        bindMomentaryButton(CabinetControl.Start, strongHaptic = true) { startPressed = it }.first
+    }
+    val serviceAction = remember {
+        bindMomentaryButton(CabinetControl.Service) { servicePressed = it }.first
+    }
+    val testAction = remember {
+        bindMomentaryButton(CabinetControl.Test) { testPressed = it }.first
+    }
+    val itemAction = remember(state.controls.forceFeedbackPercent) {
+        bindMomentaryButton(CabinetControl.Item) { itemPressed = it }.first
+    }
+    val cancelAction = remember(state.controls.forceFeedbackPercent) {
+        bindMomentaryButton(CabinetControl.Cancel) { cancelPressed = it }.first
+    }
+
+    val steerLeftAction: (Boolean) -> Unit = { down ->
+        steerLeftPressed = down
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.SteerLeft, down)
+        pushAnalogNow(left = down)
+    }
+    val steerRightAction: (Boolean) -> Unit = { down ->
+        steerRightPressed = down
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.SteerRight, down)
+        pushAnalogNow(right = down)
+    }
+    val brakeAction: (Boolean) -> Unit = { down ->
+        brakePressed = down
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down)
+        pushAnalogNow(brake = down)
+    }
+    val gasAction: (Boolean) -> Unit = { down ->
+        gasPressed = down
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Gas, down)
+        pushAnalogNow(gas = down)
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -224,23 +361,25 @@ fun TriforceEmulationOverlay(
     ) {
         val isLandscape = maxWidth > maxHeight
         val isWide = maxWidth >= 600.dp
+        val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
-        val steerSize = when {
+        val baseSteerSize = when {
             isWide && isLandscape -> 78.dp
             isLandscape -> 66.dp
             else -> 64.dp
         }
-        val pedalHeight = when {
+        val basePedalHeight = when {
             isWide && isLandscape -> 82.dp
             isLandscape -> 70.dp
             else -> 68.dp
         }
-        val brakeWidth = when {
+        val baseBrakeWidth = when {
             isWide && isLandscape -> 74.dp
             isLandscape -> 62.dp
             else -> 60.dp
         }
-        val gasWidth = when {
+        val baseGasWidth = when {
             isWide && isLandscape -> 86.dp
             isLandscape -> 74.dp
             else -> 70.dp
@@ -248,16 +387,37 @@ fun TriforceEmulationOverlay(
         val edgePad = if (isWide) 18.dp else 12.dp
         val bottomPad = if (isLandscape) 12.dp else 20.dp
 
-        // Top Floating HUD (no solid bar behind game surface)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(horizontal = edgePad, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        fun onDragButton(id: String, dragX: Float, dragY: Float) {
+            selectedEditId = id
+            val current = draftLayout.placementFor(id)
+            val next = current.copy(
+                offsetXFraction = (current.offsetXFraction + dragX / containerWidthPx).coerceIn(-0.85f, 0.85f),
+                offsetYFraction = (current.offsetYFraction + dragY / containerHeightPx).coerceIn(-0.85f, 0.85f)
+            )
+            draftLayout = draftLayout.copy(
+                buttons = draftLayout.buttons + (id to next)
+            )
+        }
+
+        fun placementOffset(id: String): IntOffset {
+            val p = activeLayout.placementFor(id)
+            return IntOffset(
+                x = (p.offsetXFraction * containerWidthPx).roundToInt(),
+                y = (p.offsetYFraction * containerHeightPx).roundToInt()
+            )
+        }
+
+        fun scaleFor(id: String): Float {
+            return (globalScale * activeLayout.placementFor(id).scale).coerceIn(0.55f, 1.9f)
+        }
+
+        // Top Floating Header (title badge left + icons right; NEVER covers game area with a solid bar)
+        if (!isEditingLayout) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = edgePad, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -266,7 +426,7 @@ fun TriforceEmulationOverlay(
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, OpenGpPalette.HudLine),
                     modifier = Modifier
-                        .graphicsLayer { alpha = FLOATING_ALPHA_IDLE }
+                        .graphicsLayer { alpha = idleAlpha }
                         .widthIn(max = if (isLandscape) 130.dp else 170.dp)
                 ) {
                     Text(
@@ -279,27 +439,12 @@ fun TriforceEmulationOverlay(
                     )
                 }
 
-                if (isLandscape && showTouchDeck && activeDialog == EmulationOverlayDialog.None) {
-                    FloatingUtilityRow(
-                        coinPressed = coinPressed,
-                        startPressed = startPressed,
-                        servicePressed = servicePressed,
-                        testPressed = testPressed,
-                        coinInteraction = coinInteraction,
-                        startInteraction = startInteraction,
-                        serviceInteraction = serviceInteraction,
-                        testInteraction = testInteraction,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(horizontal = 6.dp)
-                    )
-                }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingIconButton(
                         icon = Icons.Rounded.Gamepad,
                         contentDescription = if (showTouchDeck) "Hide touch controls" else "Show touch controls",
                         active = showTouchDeck,
+                        idleAlpha = idleAlpha,
                         testTag = "runtime_toggle_deck_button",
                         onClick = { showTouchDeck = !showTouchDeck }
                     )
@@ -307,6 +452,7 @@ fun TriforceEmulationOverlay(
                         icon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                         contentDescription = if (isPaused) "Resume emulation" else "Pause emulation",
                         active = isPaused,
+                        idleAlpha = idleAlpha,
                         testTag = "runtime_pause_button",
                         onClick = { onSetPaused(!isPaused) }
                     )
@@ -314,6 +460,7 @@ fun TriforceEmulationOverlay(
                         icon = Icons.Rounded.Speed,
                         contentDescription = "Toggle FPS HUD",
                         active = state.showFpsOverlay,
+                        idleAlpha = idleAlpha,
                         testTag = "runtime_profiler_toggle",
                         onClick = onToggleFpsOverlay
                     )
@@ -321,6 +468,7 @@ fun TriforceEmulationOverlay(
                         icon = Icons.Rounded.Menu,
                         contentDescription = "Open MametchiGP pause menu",
                         active = activeDialog != EmulationOverlayDialog.None,
+                        idleAlpha = idleAlpha,
                         testTag = "runtime_menu_button",
                         onClick = {
                             val opening = activeDialog == EmulationOverlayDialog.None
@@ -332,41 +480,90 @@ fun TriforceEmulationOverlay(
                     )
                 }
             }
-
-            if (!isLandscape && showTouchDeck && activeDialog == EmulationOverlayDialog.None) {
-                FloatingUtilityRow(
-                    coinPressed = coinPressed,
-                    startPressed = startPressed,
-                    servicePressed = servicePressed,
-                    testPressed = testPressed,
-                    coinInteraction = coinInteraction,
-                    startInteraction = startInteraction,
-                    serviceInteraction = serviceInteraction,
-                    testInteraction = testInteraction,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
-            }
         }
 
-        if (isPaused && activeDialog == EmulationOverlayDialog.None) {
-            Surface(
-                color = OpenGpPalette.Navy.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, OpenGpPalette.Cream),
-                modifier = Modifier.align(Alignment.Center)
+        // Faint tint overlay while editing layout so user sees drag targets clearly over the game
+        if (isEditingLayout) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OpenGpPalette.HudDark.copy(alpha = 0.25f))
+            )
+        }
+
+        // 100% Independently Floating & Draggable Arcade Controls on the Top Layer
+        if ((showTouchDeck || isEditingLayout) && activeDialog == EmulationOverlayDialog.None) {
+            // Top Utility Controls: COIN, START, SVC, TEST
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isLandscape) 6.dp else 54.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "PAUSED",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OpenGpPalette.InkOnNavy,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                FloatingUtilityPill(
+                    id = OverlayBtnId.COIN,
+                    label = "COIN",
+                    pressed = coinPressed,
+                    accent = OpenGpPalette.HudMarquee,
+                    idleAlpha = idleAlpha,
+                    scale = scaleFor(OverlayBtnId.COIN),
+                    offset = placementOffset(OverlayBtnId.COIN),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.COIN,
+                    onSelect = { selectedEditId = OverlayBtnId.COIN },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.COIN, dx, dy) },
+                    onPressChange = coinAction,
+                    testTag = "cabinet_coin_button"
+                )
+                FloatingUtilityPill(
+                    id = OverlayBtnId.START,
+                    label = "START",
+                    pressed = startPressed,
+                    accent = OpenGpPalette.HudMarquee,
+                    idleAlpha = idleAlpha,
+                    scale = scaleFor(OverlayBtnId.START),
+                    offset = placementOffset(OverlayBtnId.START),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.START,
+                    onSelect = { selectedEditId = OverlayBtnId.START },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.START, dx, dy) },
+                    onPressChange = startAction,
+                    testTag = "cabinet_start_button"
+                )
+                FloatingUtilityPill(
+                    id = OverlayBtnId.SVC,
+                    label = "SVC",
+                    pressed = servicePressed,
+                    accent = OpenGpPalette.Blue,
+                    idleAlpha = idleAlpha,
+                    scale = scaleFor(OverlayBtnId.SVC),
+                    offset = placementOffset(OverlayBtnId.SVC),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.SVC,
+                    onSelect = { selectedEditId = OverlayBtnId.SVC },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.SVC, dx, dy) },
+                    onPressChange = serviceAction,
+                    testTag = "cabinet_service_button"
+                )
+                FloatingUtilityPill(
+                    id = OverlayBtnId.TEST,
+                    label = "TEST",
+                    pressed = testPressed,
+                    accent = OpenGpPalette.Green,
+                    idleAlpha = idleAlpha,
+                    scale = scaleFor(OverlayBtnId.TEST),
+                    offset = placementOffset(OverlayBtnId.TEST),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.TEST,
+                    onSelect = { selectedEditId = OverlayBtnId.TEST },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.TEST, dx, dy) },
+                    onPressChange = testAction,
+                    testTag = "cabinet_test_button"
                 )
             }
-        }
 
-        // Bottom Floating 50%-Opacity Controls (100% fullscreen game visible underneath)
-        if (showTouchDeck && activeDialog == EmulationOverlayDialog.None) {
-            // Bottom-Left: Left / Right floating steer buttons
+            // Bottom-Left: LEFT & RIGHT Steering Buttons
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -375,28 +572,42 @@ fun TriforceEmulationOverlay(
                 verticalAlignment = Alignment.Bottom
             ) {
                 FloatingHoldPad(
+                    id = OverlayBtnId.LEFT,
                     label = "◀",
                     subLabel = "LEFT",
                     pressed = steerLeftPressed,
-                    interactionSource = steerLeftInteraction,
                     accentColor = OpenGpPalette.HudMarquee,
-                    width = steerSize,
-                    height = steerSize,
+                    width = baseSteerSize * scaleFor(OverlayBtnId.LEFT),
+                    height = baseSteerSize * scaleFor(OverlayBtnId.LEFT),
+                    idleAlpha = idleAlpha,
+                    offset = placementOffset(OverlayBtnId.LEFT),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.LEFT,
+                    onSelect = { selectedEditId = OverlayBtnId.LEFT },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.LEFT, dx, dy) },
+                    onPressChange = steerLeftAction,
                     testTag = "cabinet_steer_left_button"
                 )
                 FloatingHoldPad(
+                    id = OverlayBtnId.RIGHT,
                     label = "▶",
                     subLabel = "RIGHT",
                     pressed = steerRightPressed,
-                    interactionSource = steerRightInteraction,
                     accentColor = OpenGpPalette.HudMarquee,
-                    width = steerSize,
-                    height = steerSize,
+                    width = baseSteerSize * scaleFor(OverlayBtnId.RIGHT),
+                    height = baseSteerSize * scaleFor(OverlayBtnId.RIGHT),
+                    idleAlpha = idleAlpha,
+                    offset = placementOffset(OverlayBtnId.RIGHT),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.RIGHT,
+                    onSelect = { selectedEditId = OverlayBtnId.RIGHT },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.RIGHT, dx, dy) },
+                    onPressChange = steerRightAction,
                     testTag = "cabinet_steer_right_button"
                 )
             }
 
-            // Bottom-Right: BACK/ITEM floating pills above BRK/GAS pedals
+            // Bottom-Right: BACK & ITEM above BRK & GAS
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -409,17 +620,33 @@ fun TriforceEmulationOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FloatingUtilityPill(
+                        id = OverlayBtnId.BACK,
                         label = "BACK",
                         pressed = cancelPressed,
-                        interactionSource = cancelInteraction,
                         accent = OpenGpPalette.HudDim,
+                        idleAlpha = idleAlpha,
+                        scale = scaleFor(OverlayBtnId.BACK),
+                        offset = placementOffset(OverlayBtnId.BACK),
+                        isEditing = isEditingLayout,
+                        isSelected = selectedEditId == OverlayBtnId.BACK,
+                        onSelect = { selectedEditId = OverlayBtnId.BACK },
+                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.BACK, dx, dy) },
+                        onPressChange = cancelAction,
                         testTag = "cabinet_cancel_button"
                     )
                     FloatingUtilityPill(
+                        id = OverlayBtnId.ITEM,
                         label = "ITEM",
                         pressed = itemPressed,
-                        interactionSource = itemInteraction,
                         accent = OpenGpPalette.HudMarquee,
+                        idleAlpha = idleAlpha,
+                        scale = scaleFor(OverlayBtnId.ITEM),
+                        offset = placementOffset(OverlayBtnId.ITEM),
+                        isEditing = isEditingLayout,
+                        isSelected = selectedEditId == OverlayBtnId.ITEM,
+                        onSelect = { selectedEditId = OverlayBtnId.ITEM },
+                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.ITEM, dx, dy) },
+                        onPressChange = itemAction,
                         testTag = "cabinet_item_button"
                     )
                 }
@@ -429,26 +656,207 @@ fun TriforceEmulationOverlay(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     FloatingHoldPad(
+                        id = OverlayBtnId.BRAKE,
                         label = "BRK",
                         subLabel = "BRAKE",
                         pressed = brakePressed,
-                        interactionSource = brakeInteraction,
                         accentColor = OpenGpPalette.Red,
-                        width = brakeWidth,
-                        height = pedalHeight,
+                        width = baseBrakeWidth * scaleFor(OverlayBtnId.BRAKE),
+                        height = basePedalHeight * scaleFor(OverlayBtnId.BRAKE),
+                        idleAlpha = idleAlpha,
+                        offset = placementOffset(OverlayBtnId.BRAKE),
+                        isEditing = isEditingLayout,
+                        isSelected = selectedEditId == OverlayBtnId.BRAKE,
+                        onSelect = { selectedEditId = OverlayBtnId.BRAKE },
+                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.BRAKE, dx, dy) },
+                        onPressChange = brakeAction,
                         testTag = "cabinet_brake_pedal"
                     )
                     FloatingHoldPad(
+                        id = OverlayBtnId.GAS,
                         label = "GAS",
                         subLabel = "GO",
                         pressed = gasPressed,
-                        interactionSource = gasInteraction,
                         accentColor = OpenGpPalette.Green,
-                        width = gasWidth,
-                        height = pedalHeight + 6.dp,
+                        width = baseGasWidth * scaleFor(OverlayBtnId.GAS),
+                        height = (basePedalHeight + 6.dp) * scaleFor(OverlayBtnId.GAS),
+                        idleAlpha = idleAlpha,
+                        offset = placementOffset(OverlayBtnId.GAS),
+                        isEditing = isEditingLayout,
+                        isSelected = selectedEditId == OverlayBtnId.GAS,
+                        onSelect = { selectedEditId = OverlayBtnId.GAS },
+                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.GAS, dx, dy) },
+                        onPressChange = gasAction,
                         testTag = "cabinet_gas_pedal"
                     )
                 }
+            }
+        }
+
+        // Custom Button Layout Editor Toolbar (floating center pill card)
+        if (isEditingLayout && activeDialog == EmulationOverlayDialog.None) {
+            val selectedLabel = selectedEditId?.let(OverlayBtnId::displayName) ?: "All Buttons"
+            val currentSizeValue = if (selectedEditId != null) {
+                draftLayout.placementFor(selectedEditId!!).scale
+            } else {
+                draftLayout.globalScale
+            }
+            val sizeRange = if (selectedEditId != null) 0.60f..1.50f else 0.65f..1.45f
+
+            Surface(
+                color = OpenGpPalette.HudDark.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, OpenGpPalette.HudMarquee),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .testTag("layout_editor_panel")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Edit Button Layout",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = OpenGpPalette.HudInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Drag any button · Selected: $selectedLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OpenGpPalette.HudMarquee
+                            )
+                        }
+                        if (selectedEditId != null) {
+                            TextButton(onClick = { selectedEditId = null }) {
+                                Text("All", color = OpenGpPalette.HudInk, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Size",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OpenGpPalette.HudInk,
+                            modifier = Modifier.width(50.dp)
+                        )
+                        Slider(
+                            value = currentSizeValue.coerceIn(sizeRange.start, sizeRange.endInclusive),
+                            onValueChange = { nextScale ->
+                                val sid = selectedEditId
+                                draftLayout = if (sid != null) {
+                                    val p = draftLayout.placementFor(sid)
+                                    draftLayout.copy(
+                                        buttons = draftLayout.buttons + (sid to p.copy(scale = nextScale))
+                                    )
+                                } else {
+                                    draftLayout.copy(globalScale = nextScale)
+                                }
+                            },
+                            valueRange = sizeRange,
+                            colors = SliderDefaults.colors(
+                                thumbColor = OpenGpPalette.HudMarquee,
+                                activeTrackColor = OpenGpPalette.HudMarquee
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.2f×", currentSizeValue),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OpenGpPalette.HudInk,
+                            modifier = Modifier.width(42.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Opacity",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OpenGpPalette.HudInk,
+                            modifier = Modifier.width(50.dp)
+                        )
+                        Slider(
+                            value = draftLayout.opacity.coerceIn(0.20f, 1.0f),
+                            onValueChange = { nextAlpha ->
+                                draftLayout = draftLayout.copy(opacity = nextAlpha.coerceIn(0.20f, 1.0f))
+                            },
+                            valueRange = 0.20f..1.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = OpenGpPalette.HudMarquee,
+                                activeTrackColor = OpenGpPalette.HudMarquee
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${(draftLayout.opacity * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OpenGpPalette.HudInk,
+                            modifier = Modifier.width(42.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OpenGpPillButton(
+                            label = "Reset",
+                            kind = ButtonKind.Quiet,
+                            onClick = {
+                                draftLayout = OverlayLayoutConfig()
+                                selectedEditId = null
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OpenGpPillButton(
+                            label = "Done",
+                            kind = ButtonKind.Primary,
+                            testTag = "layout_editor_done_button",
+                            onClick = {
+                                val saved = draftLayout
+                                onUpdateControls { it.copy(overlayLayout = saved) }
+                                isEditingLayout = false
+                                selectedEditId = null
+                                if (state.settings.pauseInMenu) onSetPaused(false)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isPaused && !isEditingLayout && activeDialog == EmulationOverlayDialog.None) {
+            Surface(
+                color = OpenGpPalette.Navy.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, OpenGpPalette.Cream),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Text(
+                    text = "PAUSED",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OpenGpPalette.InkOnNavy,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                )
             }
         }
 
@@ -496,6 +904,18 @@ fun TriforceEmulationOverlay(
                             }
                         )
                         OpenGpBigButton(
+                            label = "Edit Button Layout",
+                            kind = ButtonKind.Quiet,
+                            testTag = "in_game_edit_layout_button",
+                            onClick = {
+                                draftLayout = state.controls.overlayLayout
+                                selectedEditId = null
+                                isEditingLayout = true
+                                showTouchDeck = true
+                                onSetActiveDialog(EmulationOverlayDialog.None)
+                            }
+                        )
+                        OpenGpBigButton(
                             label = "MametchiGP Settings",
                             kind = ButtonKind.Quiet,
                             testTag = "in_game_settings_button",
@@ -508,8 +928,9 @@ fun TriforceEmulationOverlay(
                                 onSetPaused(false)
                                 onSetActiveDialog(EmulationOverlayDialog.None)
                                 scope.launch {
+                                    DolphinTriforceBridge.registerInputOverride(force = true)
                                     DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, true)
-                                    delay(250L)
+                                    delay(260L)
                                     DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, false)
                                 }
                             }
@@ -634,34 +1055,11 @@ fun TriforceEmulationOverlay(
 }
 
 @Composable
-private fun FloatingUtilityRow(
-    coinPressed: Boolean,
-    startPressed: Boolean,
-    servicePressed: Boolean,
-    testPressed: Boolean,
-    coinInteraction: MutableInteractionSource,
-    startInteraction: MutableInteractionSource,
-    serviceInteraction: MutableInteractionSource,
-    testInteraction: MutableInteractionSource,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FloatingUtilityPill("COIN", coinPressed, coinInteraction, OpenGpPalette.HudMarquee, "cabinet_coin_button")
-        FloatingUtilityPill("START", startPressed, startInteraction, OpenGpPalette.HudMarquee, "cabinet_start_button")
-        FloatingUtilityPill("SVC", servicePressed, serviceInteraction, OpenGpPalette.Blue, "cabinet_service_button")
-        FloatingUtilityPill("TEST", testPressed, testInteraction, OpenGpPalette.Green, "cabinet_test_button")
-    }
-}
-
-@Composable
 private fun FloatingIconButton(
     icon: ImageVector,
     contentDescription: String,
     active: Boolean,
+    idleAlpha: Float,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -669,7 +1067,7 @@ private fun FloatingIconButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .graphicsLayer { alpha = if (active) 0.78f else FLOATING_ALPHA_IDLE }
+            .graphicsLayer { alpha = if (active) (idleAlpha + 0.28f).coerceAtMost(0.95f) else idleAlpha }
             .testTag(testTag)
     ) {
         Surface(
@@ -706,30 +1104,79 @@ private fun FloatingIconButton(
 
 @Composable
 private fun FloatingUtilityPill(
+    id: String,
     label: String,
     pressed: Boolean,
-    interactionSource: MutableInteractionSource,
     accent: Color,
+    idleAlpha: Float,
+    scale: Float,
+    offset: IntOffset,
+    isEditing: Boolean,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onPressChange: (Boolean) -> Unit,
     testTag: String
 ) {
+    val currentOnPress by rememberUpdatedState(onPressChange)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+
+    val touchModifier = if (isEditing) {
+        Modifier.pointerInput(id, true) {
+            detectDragGestures(
+                onDragStart = { currentOnSelect() },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount.x, dragAmount.y)
+                }
+            )
+        }
+    } else {
+        Modifier.pointerInput(id, false) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                currentOnPress(true)
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    currentOnPress(false)
+                }
+            }
+        }
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .offset { offset }
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .graphicsLayer { alpha = if (pressed) FLOATING_ALPHA_PRESSED else FLOATING_ALPHA_IDLE }
+            .graphicsLayer { alpha = if (pressed || isSelected) PRESSED_ALPHA_BOOST else idleAlpha }
+            .then(touchModifier)
+            .testTag(testTag)
     ) {
         Surface(
-            onClick = {},
-            interactionSource = interactionSource,
             color = if (pressed) accent else OpenGpPalette.HudDark.copy(alpha = 0.88f),
             shape = RoundedCornerShape(50),
             border = BorderStroke(
-                width = if (pressed) 1.5.dp else 1.dp,
-                color = if (pressed) OpenGpPalette.HudInk else accent
+                width = when {
+                    isSelected -> 2.5.dp
+                    pressed -> 1.5.dp
+                    else -> 1.dp
+                },
+                color = when {
+                    isSelected -> OpenGpPalette.HudMarquee
+                    pressed -> OpenGpPalette.HudInk
+                    else -> accent
+                }
             ),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .testTag(testTag)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -748,29 +1195,73 @@ private fun FloatingUtilityPill(
 
 @Composable
 private fun FloatingHoldPad(
+    id: String,
     label: String,
     subLabel: String,
     pressed: Boolean,
-    interactionSource: MutableInteractionSource,
     accentColor: Color,
     width: Dp,
     height: Dp,
+    idleAlpha: Float,
+    offset: IntOffset,
+    isEditing: Boolean,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onPressChange: (Boolean) -> Unit,
     testTag: String
 ) {
+    val currentOnPress by rememberUpdatedState(onPressChange)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+
+    val touchModifier = if (isEditing) {
+        Modifier.pointerInput(id, true) {
+            detectDragGestures(
+                onDragStart = { currentOnSelect() },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount.x, dragAmount.y)
+                }
+            )
+        }
+    } else {
+        Modifier.pointerInput(id, false) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                currentOnPress(true)
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    currentOnPress(false)
+                }
+            }
+        }
+    }
+
     Surface(
-        onClick = {},
-        interactionSource = interactionSource,
         color = if (pressed) accentColor else OpenGpPalette.HudDark.copy(alpha = 0.85f),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(
-            width = if (pressed) 2.dp else 1.5.dp,
-            color = if (pressed) OpenGpPalette.HudInk else accentColor
+            width = when {
+                isSelected -> 2.5.dp
+                pressed -> 2.dp
+                else -> 1.5.dp
+            },
+            color = when {
+                isSelected -> OpenGpPalette.HudMarquee
+                pressed -> OpenGpPalette.HudInk
+                else -> accentColor
+            }
         ),
         modifier = Modifier
-            .graphicsLayer { alpha = if (pressed) FLOATING_ALPHA_PRESSED else FLOATING_ALPHA_IDLE }
-            .width(width)
-            .height(height)
+            .offset { offset }
+            .graphicsLayer { alpha = if (pressed || isSelected) PRESSED_ALPHA_BOOST else idleAlpha }
+            .width(width.coerceAtLeast(48.dp))
+            .height(height.coerceAtLeast(48.dp))
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .then(touchModifier)
             .testTag(testTag)
     ) {
         Column(

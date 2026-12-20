@@ -12,8 +12,9 @@ import com.example.model.DeviceKind
 import com.example.model.GhostChoice
 import com.example.model.GraphicsApi
 import com.example.model.OpenGpSettings
+import com.example.model.OverlayButtonPlacement
+import com.example.model.OverlayLayoutConfig
 import com.example.model.RegisteredGameImage
-import com.example.model.TouchControlLayout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -147,13 +148,13 @@ class SettingsRepository(private val context: Context) {
             OpenGpSettings(
                 fullscreen = obj.optBoolean("fullscreen", true),
                 resolutionPreset = obj.optString("resolutionPreset", "1280×720"),
-                aspect = AspectRatio.fromWire(obj.optString("aspect", "auto")),
+                aspect = AspectRatio.fromWire(obj.optString("aspect", "stretch")),
                 internalResolutionScale = obj.optInt("internalResolutionScale", 0).coerceIn(0, 8),
                 vsync = obj.optBoolean("vsync", true),
                 evenPacing = obj.optBoolean("evenPacing", false),
                 graphicsApi = GraphicsApi.fromWire(obj.optString("graphicsApi", "auto")),
                 volume = obj.optInt("volume", 100).coerceIn(0, 100),
-                freePlay = obj.optBoolean("freePlay", true),
+                freePlay = obj.optBoolean("freePlay", false),
                 pauseInMenu = obj.optBoolean("pauseInMenu", true),
                 pauseInBackground = obj.optBoolean("pauseInBackground", true),
                 brakeGoesBack = obj.optBoolean("brakeGoesBack", true),
@@ -175,16 +176,24 @@ class SettingsRepository(private val context: Context) {
     private fun encodeControls(c: ControlsConfig): String {
         val obj = JSONObject()
         obj.put("activeDevice", c.activeDevice.name)
-        obj.put("touchLayout", c.touchLayout.name)
         obj.put("gyroSteeringEnabled", c.gyroSteeringEnabled)
-        obj.put("touchWheelSensitivity", c.touchWheelSensitivity.toDouble())
         obj.put("steerSpeed", c.steerSpeed.toDouble())
         obj.put("gamepadDeadzonePercent", c.gamepadDeadzonePercent)
-        obj.put("wheelDeadzonePercent", c.wheelDeadzonePercent)
-        obj.put("wheelRotationDeg", c.wheelRotationDeg)
-        obj.put("wheelRangeDeg", c.wheelRangeDeg)
         obj.put("forceFeedbackPercent", c.forceFeedbackPercent)
         obj.put("backgroundInput", c.backgroundInput)
+        val layoutObj = JSONObject()
+        layoutObj.put("opacity", c.overlayLayout.opacity.toDouble())
+        layoutObj.put("globalScale", c.overlayLayout.globalScale.toDouble())
+        val buttonsObj = JSONObject()
+        c.overlayLayout.buttons.forEach { (id, placement) ->
+            val pObj = JSONObject()
+            pObj.put("x", placement.offsetXFraction.toDouble())
+            pObj.put("y", placement.offsetYFraction.toDouble())
+            pObj.put("s", placement.scale.toDouble())
+            buttonsObj.put(id, pObj)
+        }
+        layoutObj.put("buttons", buttonsObj)
+        obj.put("overlayLayout", layoutObj)
         val devicesObj = JSONObject()
         c.bindings.forEach { (kind, controlMap) ->
             val ctrlObj = JSONObject()
@@ -226,20 +235,37 @@ class SettingsRepository(private val context: Context) {
                     }
                 }
             }
+            val layoutObj = obj.optJSONObject("overlayLayout")
+            val parsedButtons = mutableMapOf<String, OverlayButtonPlacement>()
+            val buttonsObj = layoutObj?.optJSONObject("buttons")
+            if (buttonsObj != null) {
+                buttonsObj.keys().forEach { id ->
+                    val pObj = buttonsObj.optJSONObject(id) ?: return@forEach
+                    parsedButtons[id] = OverlayButtonPlacement(
+                        offsetXFraction = pObj.optDouble("x", 0.0).toFloat().coerceIn(-0.85f, 0.85f),
+                        offsetYFraction = pObj.optDouble("y", 0.0).toFloat().coerceIn(-0.85f, 0.85f),
+                        scale = pObj.optDouble("s", 1.0).toFloat().coerceIn(0.6f, 1.5f)
+                    )
+                }
+            }
+            val overlayLayout = if (layoutObj != null) {
+                OverlayLayoutConfig(
+                    opacity = layoutObj.optDouble("opacity", 0.50).toFloat().coerceIn(0.20f, 1.0f),
+                    globalScale = layoutObj.optDouble("globalScale", 1.0).toFloat().coerceIn(0.65f, 1.45f),
+                    buttons = parsedButtons
+                )
+            } else {
+                OverlayLayoutConfig()
+            }
             ControlsConfig(
                 activeDevice = DeviceKind.entries.firstOrNull { it.name == obj.optString("activeDevice") }
                     ?: DeviceKind.Touch,
-                touchLayout = TouchControlLayout.entries.firstOrNull { it.name == obj.optString("touchLayout") }
-                    ?: TouchControlLayout.ArcadeButtons,
                 gyroSteeringEnabled = obj.optBoolean("gyroSteeringEnabled", false),
-                touchWheelSensitivity = obj.optDouble("touchWheelSensitivity", 1.0).toFloat().coerceIn(0.4f, 2.0f),
                 steerSpeed = obj.optDouble("steerSpeed", 3.0).toFloat().coerceIn(0.5f, 10.0f),
                 gamepadDeadzonePercent = obj.optInt("gamepadDeadzonePercent", 12).coerceIn(0, 50),
-                wheelDeadzonePercent = obj.optInt("wheelDeadzonePercent", 4).coerceIn(0, 50),
-                wheelRotationDeg = obj.optInt("wheelRotationDeg", 900).coerceIn(180, 1080),
-                wheelRangeDeg = obj.optInt("wheelRangeDeg", 270).coerceIn(90, 1080),
                 forceFeedbackPercent = obj.optInt("forceFeedbackPercent", 100).coerceIn(0, 200),
                 backgroundInput = obj.optBoolean("backgroundInput", false),
+                overlayLayout = overlayLayout,
                 bindings = defaults
             )
         } catch (_: Exception) {

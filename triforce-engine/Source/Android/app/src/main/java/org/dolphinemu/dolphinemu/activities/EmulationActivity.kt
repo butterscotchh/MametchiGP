@@ -363,8 +363,12 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             enableFullscreenImmersive()
+            if (DirectoryInitialization.areDolphinDirectoriesReady()) {
+                updateDisplaySettings()
+            }
         }
     }
 
@@ -420,7 +424,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
             emulationFragment?.refreshInputOverlay()
             updateDisplaySettings()
-            DolphinTriforceBridge.registerInputOverride()
+            DolphinTriforceBridge.registerInputOverride(force = true)
 
             if (pendingTestMenuPulse) {
                 pendingTestMenuPulse = false
@@ -535,7 +539,8 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             } else {
                 mlpMenu.width = cutInsets.right + menuWidth
             }
-            NativeLibrary.SetObscuredPixelsTop(cutInsets.top)
+            val topHudPx = (58 * resources.displayMetrics.density).toInt()
+            NativeLibrary.SetObscuredPixelsTop(maxOf(cutInsets.top, topHudPx))
             NativeLibrary.SetObscuredPixelsLeft(cutInsets.left)
             windowInsets
         }

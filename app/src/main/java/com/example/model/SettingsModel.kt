@@ -3,6 +3,7 @@ package com.example.model
 const val OPENGP_VERSION = "1.1.1"
 
 enum class AspectRatio(val wireName: String, val label: String) {
+    Stretch("stretch", "Stretch to Window (Fullscreen)"),
     Auto("auto", "Auto"),
     Original("4:3", "4:3 (Original)"),
     Wide16x9("16:9", "16:9 (Widescreen)"),
@@ -11,7 +12,7 @@ enum class AspectRatio(val wireName: String, val label: String) {
 
     companion object {
         fun fromWire(value: String): AspectRatio =
-            entries.firstOrNull { it.wireName == value } ?: Auto
+            entries.firstOrNull { it.wireName == value } ?: Stretch
     }
 }
 
@@ -51,8 +52,7 @@ enum class GhostChoice(val wireName: String, val label: String) {
 enum class DeviceKind(val label: String) {
     Touch("Touch & Gyro"),
     Gamepad("Gamepad"),
-    Keyboard("Keyboard"),
-    Wheel("Wheel & Other")
+    Keyboard("Keyboard")
 }
 
 enum class CabinetControl(
@@ -76,29 +76,33 @@ enum class CabinetControl(
     ProfileOverlay("profile_overlay", "Performance overlay", isProfiler = true)
 }
 
-enum class TouchControlLayout(val label: String) {
-    ArcadeButtons("Full Arcade Buttons"),
-    WheelAndPedals("Wheel & Pedals")
+data class OverlayButtonPlacement(
+    val offsetXFraction: Float = 0f,
+    val offsetYFraction: Float = 0f,
+    val scale: Float = 1.0f
+)
+
+data class OverlayLayoutConfig(
+    val opacity: Float = 0.50f,
+    val globalScale: Float = 1.0f,
+    val buttons: Map<String, OverlayButtonPlacement> = emptyMap()
+) {
+    fun placementFor(id: String): OverlayButtonPlacement = buttons[id] ?: OverlayButtonPlacement()
 }
 
 data class ControlsConfig(
     val activeDevice: DeviceKind = DeviceKind.Touch,
-    val touchLayout: TouchControlLayout = TouchControlLayout.ArcadeButtons,
     val gyroSteeringEnabled: Boolean = false,
-    val touchWheelSensitivity: Float = 1.0f,
     val steerSpeed: Float = 3.0f,
     val gamepadDeadzonePercent: Int = 12,
-    val wheelDeadzonePercent: Int = 4,
-    val wheelRotationDeg: Int = 900,
-    val wheelRangeDeg: Int = 270,
     val forceFeedbackPercent: Int = 100,
     val backgroundInput: Boolean = false,
+    val overlayLayout: OverlayLayoutConfig = OverlayLayoutConfig(),
     val bindings: Map<DeviceKind, Map<CabinetControl, List<String>>> = defaultBindings()
 ) {
     companion object {
         fun defaultBindings(): Map<DeviceKind, Map<CabinetControl, List<String>>> = mapOf(
             DeviceKind.Touch to mapOf(
-                CabinetControl.Steer to listOf("Tilt (optional)"),
                 CabinetControl.SteerLeft to listOf("Left Button"),
                 CabinetControl.SteerRight to listOf("Right Button"),
                 CabinetControl.Gas to listOf("Gas Button"),
@@ -138,15 +142,6 @@ data class ControlsConfig(
                 CabinetControl.Test to listOf("F2"),
                 CabinetControl.Pause to listOf("P"),
                 CabinetControl.ProfileOverlay to listOf("F7")
-            ),
-            DeviceKind.Wheel to mapOf(
-                CabinetControl.Steer to listOf("Axis 0"),
-                CabinetControl.Gas to listOf("-Axis 2"),
-                CabinetControl.Brake to listOf("-Axis 3"),
-                CabinetControl.Item to listOf("Button 0"),
-                CabinetControl.Cancel to listOf("Button 1"),
-                CabinetControl.Start to listOf("Button 7"),
-                CabinetControl.Coin to listOf("Button 6")
             )
         )
     }
@@ -156,7 +151,7 @@ data class OpenGpSettings(
     // [video]
     val fullscreen: Boolean = true,
     val resolutionPreset: String = "1280×720",
-    val aspect: AspectRatio = AspectRatio.Auto,
+    val aspect: AspectRatio = AspectRatio.Stretch,
     val internalResolutionScale: Int = 0, // 0 = Auto, 1..8 = 1x..8x of 640x528
     val vsync: Boolean = true,
     val evenPacing: Boolean = false,
@@ -164,7 +159,7 @@ data class OpenGpSettings(
     // [audio]
     val volume: Int = 100,
     // [game]
-    val freePlay: Boolean = true,
+    val freePlay: Boolean = false,
     val pauseInMenu: Boolean = true,
     val pauseInBackground: Boolean = true,
     val brakeGoesBack: Boolean = true,

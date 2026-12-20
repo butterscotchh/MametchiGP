@@ -76,6 +76,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         surfaceView.holder.addCallback(this)
 
         inputOverlay = binding.surfaceInputOverlay
+        inputOverlay?.visibility =
+            if (BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean) View.VISIBLE else View.GONE
 
         val doneButton = binding.doneControlConfig
         doneButton?.setOnClickListener { stopConfiguringControls() }
@@ -140,7 +142,11 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     fun initInputPointer() = inputOverlay?.initTouchPointer()
 
-    fun refreshInputOverlay() = inputOverlay?.refreshControls()
+    fun refreshInputOverlay() {
+        inputOverlay?.visibility =
+            if (BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean) View.VISIBLE else View.GONE
+        inputOverlay?.refreshControls()
+    }
 
     fun refreshOverlayPointer() = inputOverlay?.refreshOverlayPointer()
 
