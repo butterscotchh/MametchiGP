@@ -59,7 +59,6 @@ import org.dolphinemu.dolphinemu.opengp.model.CameraSource
 import org.dolphinemu.dolphinemu.opengp.model.ControlsConfig
 import org.dolphinemu.dolphinemu.opengp.model.DeviceKind
 import org.dolphinemu.dolphinemu.opengp.model.OpenGpSettings
-import org.dolphinemu.dolphinemu.opengp.model.TouchControlLayout
 import org.dolphinemu.dolphinemu.opengp.ui.components.ButtonKind
 import org.dolphinemu.dolphinemu.opengp.ui.components.NamCamTestPattern
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpDivider
@@ -113,27 +112,11 @@ fun ControlsSettingsSection(
         }
 
         if (controls.activeDevice == DeviceKind.Touch) {
-            OpenGpSettingChoiceRow(
-                label = "On-screen touch layout",
-                help = "Use left/right steer buttons or a draggable touch wheel over Dolphin's viewport.",
-                selectedLabel = controls.touchLayout.label,
-                options = TouchControlLayout.entries.map { it to it.label },
-                onSelect = { layout -> onUpdateControls { it.copy(touchLayout = layout) } }
-            )
             OpenGpSettingToggleRow(
                 label = "Accelerometer tilt steering",
                 help = "Steer by tilting your phone or tablet horizontally in addition to on-screen buttons.",
                 checked = controls.gyroSteeringEnabled,
                 onCheckedChange = { v -> onUpdateControls { it.copy(gyroSteeringEnabled = v) } }
-            )
-            OpenGpSettingSliderRow(
-                label = "Touch wheel sensitivity",
-                help = "Adjusts how quickly touch steering reaches full lock.",
-                value = controls.touchWheelSensitivity,
-                valueRange = 0.5f..2.0f,
-                step = 0.1f,
-                valueText = String.format(java.util.Locale.US, "%.1f×", controls.touchWheelSensitivity),
-                onValueChange = { v -> onUpdateControls { it.copy(touchWheelSensitivity = v) } }
             )
         }
 
@@ -367,8 +350,14 @@ fun CameraSettingsSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OpenGpSettingToggleRow(
+            label = "Bypass NamCam2 camera check",
+            help = "Auto-applies Dolphin's \$Disable CAM patch for GNLE82, GGPE02, and GGPE01 so the game skips CAMERA CHECKING / CAMERA ERROR while keeping Mario Cards active.",
+            checked = settings.bypassCameraCheck,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(bypassCameraCheck = v) } }
+        )
         if (inGameMode) {
-            OpenGpInfoBox("NamCam2 source preview is ready locally.")
+            OpenGpInfoBox("Camera bypass updates GameSettings/*.ini. Reset or relaunch the game for patch changes to take effect.")
         }
         OpenGpSettingChoiceRow(
             label = "NamCam2 Source",

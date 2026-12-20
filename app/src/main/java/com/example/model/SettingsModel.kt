@@ -98,7 +98,7 @@ data class ControlsConfig(
     companion object {
         fun defaultBindings(): Map<DeviceKind, Map<CabinetControl, List<String>>> = mapOf(
             DeviceKind.Touch to mapOf(
-                CabinetControl.Steer to listOf("Touch Wheel / Tilt"),
+                CabinetControl.Steer to listOf("Tilt (optional)"),
                 CabinetControl.SteerLeft to listOf("Left Button"),
                 CabinetControl.SteerRight to listOf("Right Button"),
                 CabinetControl.Gas to listOf("Gas Button"),
@@ -173,6 +173,7 @@ data class OpenGpSettings(
     // [camera]
     val camera: CameraSource = CameraSource.Off,
     val cameraFacing: String = "Front",
+    val bypassCameraCheck: Boolean = true,
     // [time_attack]
     val ghost: GhostChoice = GhostChoice.Staff,
     // [link]

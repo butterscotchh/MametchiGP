@@ -94,6 +94,7 @@ class SettingsRepository(private val context: Context) {
         appendLine("[camera]")
         appendLine("source = \"${s.camera.wireName}\"")
         appendLine("facing = \"${s.cameraFacing}\"")
+        appendLine("bypass_camera_check = ${s.bypassCameraCheck}")
         appendLine()
         appendLine("[time_attack]")
         appendLine("ghost = \"${s.ghost.wireName}\"")
@@ -121,6 +122,7 @@ class SettingsRepository(private val context: Context) {
         obj.put("firstRunHint", s.firstRunHint)
         obj.put("camera", s.camera.wireName)
         obj.put("cameraFacing", s.cameraFacing)
+        obj.put("bypassCameraCheck", s.bypassCameraCheck)
         obj.put("ghost", s.ghost.wireName)
         obj.put("cabinet", s.cabinet)
         obj.put("lan", s.lan)
@@ -159,6 +161,7 @@ class SettingsRepository(private val context: Context) {
                 firstRunHint = obj.optBoolean("firstRunHint", true),
                 camera = CameraSource.fromWire(obj.optString("camera", "off")),
                 cameraFacing = obj.optString("cameraFacing", "Front"),
+                bypassCameraCheck = obj.optBoolean("bypassCameraCheck", true),
                 ghost = GhostChoice.fromWire(obj.optString("ghost", "staff")),
                 cabinet = obj.optInt("cabinet", 0).coerceIn(0, 4),
                 lan = obj.optBoolean("lan", false),

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -120,6 +121,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         )
 
         super.onCreate(savedInstanceState)
+        applyLightSystemBars()
 
         if (savedInstanceState == null) {
             StartupHandler.HandleInit(this)
@@ -144,6 +146,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
     override fun onResume() {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
+        applyLightSystemBars()
 
         if (DirectoryInitialization.shouldStart(this)) {
             DirectoryInitialization.start(this)
@@ -152,6 +155,13 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
             }
         } else if (DirectoryInitialization.areDolphinDirectoriesReady()) {
             viewModel.refreshSegabootStatus()
+        }
+    }
+
+    private fun applyLightSystemBars() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
     }
 

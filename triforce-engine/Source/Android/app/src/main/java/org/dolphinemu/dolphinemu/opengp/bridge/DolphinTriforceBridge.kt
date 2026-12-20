@@ -40,6 +40,14 @@ object DolphinTriforceBridge {
     const val SI_DEVICE_TRIFORCE_BASEBOARD = 11
     const val EXTRA_OPENGP_TEST_MENU = "OpenGpTestMenu"
 
+    private const val CAMERA_BYPASS_PATCH_NAME = "\$Disable CAM"
+    private val CAMERA_BYPASS_PATCHES = linkedMapOf(
+        "GNLE82" to "0x80073BD8:dword:0x98650025",
+        "GGPE02" to "0x80073BD8:dword:0x98650025",
+        "GGPE01" to "0x800790A0:dword:0x98650025"
+    )
+    private val ON_FRAME_PATCH_LINE = Regex("^0[xX][0-9a-fA-F]+:.*")
+
     fun getTriforceDirectory(context: Context): File {
         val baseDir = if (DirectoryInitialization.areDolphinDirectoriesReady()) {
             File(DirectoryInitialization.getUserDirectory())
@@ -151,7 +159,143 @@ object DolphinTriforceBridge {
             BooleanSetting.GFX_SHOW_FTIMES.setBoolean(NativeConfig.LAYER_BASE, showFpsOverlay)
 
             NativeConfig.save(NativeConfig.LAYER_BASE)
+            ensureCameraBypassPatches(settings.bypassCameraCheck)
         }
+    }
+
+    /**
+     * Non-destructively writes or removes the verified Dolphin [OnFrame] `$Disable CAM`
+     * patch inside User/GameSettings/<GameID>.ini for GNLE82, GGPE02, and GGPE01 so
+     * Triforce boots cleanly past CAMERA CHECKING / CAMERA ERROR while keeping CARD OK.
+     */
+    fun ensureCameraBypassPatches(enabled: Boolean) {
+        if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
+        runCatching {
+            val gameSettingsDir = File(DirectoryInitialization.getUserDirectory(), "GameSettings")
+            if (enabled) gameSettingsDir.mkdirs()
+            CAMERA_BYPASS_PATCHES.forEach { (gameId, patchLine) ->
+                val iniFile = File(gameSettingsDir, "$gameId.ini")
+                if (!enabled && !iniFile.exists()) return@forEach
+
+                val originalText = if (iniFile.exists()) iniFile.readText() else ""
+                val updatedText = updateGameSettingsIni(
+                    existingText = originalText,
+                    patchLine = patchLine,
+                    enabled = enabled
+                )
+                if (updatedText != originalText) {
+                    gameSettingsDir.mkdirs()
+                    iniFile.writeText(updatedText)
+                }
+            }
+        }
+    }
+
+    private fun updateGameSettingsIni(
+        existingText: String,
+        patchLine: String,
+        enabled: Boolean
+    ): String {
+        val sections = linkedMapOf<String, MutableList<String>>()
+        var currentSection = ""
+        if (existingText.isNotEmpty()) {
+            existingText.lines().forEach { line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length >= 3) {
+                    currentSection = trimmed.substring(1, trimmed.length - 1).trim()
+                    sections.getOrPut(currentSection) { mutableListOf() }
+                } else {
+                    sections.getOrPut(currentSection) { mutableListOf() }.add(line)
+                }
+            }
+        }
+
+        fun trimTrailingBlank(list: MutableList<String>) {
+            while (list.isNotEmpty() && list.last().isBlank()) {
+                list.removeAt(list.lastIndex)
+            }
+        }
+
+        fun upsertCoreKey(lines: MutableList<String>, key: String, value: String, overwrite: Boolean) {
+            val idx = lines.indexOfFirst {
+                val t = it.trim()
+                t.startsWith(key, ignoreCase = true) && t.substring(key.length).trimStart().startsWith("=")
+            }
+            if (idx >= 0) {
+                if (overwrite) lines[idx] = "$key = $value"
+            } else {
+                trimTrailingBlank(lines)
+                lines.add("$key = $value")
+            }
+        }
+
+        if (enabled) {
+            val coreLines = sections.getOrPut("Core") { mutableListOf() }
+            upsertCoreKey(coreLines, "EnableCheats", "True", overwrite = true)
+            upsertCoreKey(coreLines, "SerialPort1", SERIAL_PORT_AM_BASEBOARD.toString(), overwrite = false)
+            upsertCoreKey(coreLines, "SIDevice0", SI_DEVICE_TRIFORCE_BASEBOARD.toString(), overwrite = false)
+        }
+
+        val onFrameLines = sections["OnFrame"] ?: if (enabled) {
+            sections.getOrPut("OnFrame") { mutableListOf() }
+        } else null
+        if (onFrameLines != null) {
+            val filtered = mutableListOf<String>()
+            var skippingDisableCam = false
+            for (line in onFrameLines) {
+                val t = line.trim()
+                if (t == CAMERA_BYPASS_PATCH_NAME) {
+                    skippingDisableCam = true
+                    continue
+                }
+                if (skippingDisableCam) {
+                    if (ON_FRAME_PATCH_LINE.matches(t)) {
+                        continue
+                    }
+                    skippingDisableCam = false
+                }
+                filtered.add(line)
+            }
+            trimTrailingBlank(filtered)
+            if (enabled) {
+                filtered.add(CAMERA_BYPASS_PATCH_NAME)
+                filtered.add(patchLine)
+            }
+            sections["OnFrame"] = filtered
+        }
+
+        val onFrameEnabledLines = sections["OnFrame_Enabled"] ?: if (enabled) {
+            sections.getOrPut("OnFrame_Enabled") { mutableListOf() }
+        } else null
+        if (onFrameEnabledLines != null) {
+            val filtered = onFrameEnabledLines
+                .filterNot { it.trim() == CAMERA_BYPASS_PATCH_NAME }
+                .toMutableList()
+            trimTrailingBlank(filtered)
+            if (enabled) {
+                filtered.add(CAMERA_BYPASS_PATCH_NAME)
+            }
+            sections["OnFrame_Enabled"] = filtered
+        }
+
+        val out = StringBuilder()
+        sections.entries.forEach { (section, lines) ->
+            trimTrailingBlank(lines)
+            if (section.isEmpty()) {
+                if (lines.any { it.isNotBlank() }) {
+                    lines.forEach { out.appendLine(it) }
+                    out.appendLine()
+                }
+            } else {
+                if (!enabled && lines.isEmpty() && (section == "OnFrame" || section == "OnFrame_Enabled")) {
+                    return@forEach
+                }
+                out.appendLine("[$section]")
+                lines.forEach { out.appendLine(it) }
+                out.appendLine()
+            }
+        }
+        return out.toString().trimEnd() + if (out.isNotBlank()) "\n" else ""
     }
 
     /**
@@ -201,6 +345,7 @@ object DolphinTriforceBridge {
         testMenuMode: Boolean = false
     ) {
         applySettingsToDolphin(settings, controls, showFpsOverlay)
+        ensureCameraBypassPatches(settings.bypassCameraCheck)
         ensureTriforceControllerBindings()
         val intent = Intent(activity, EmulationActivity::class.java).apply {
             putExtra(EmulationActivity.EXTRA_SELECTED_GAMES, arrayOf(gamePathOrUri))

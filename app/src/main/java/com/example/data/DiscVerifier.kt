@@ -159,7 +159,7 @@ object DiscVerifier {
                     // Unsupported release or game — check release tags inside main.dol
                     val dolAscii = String(dolBytes, Charsets.ISO_8859_1)
                     val detectedGame = GameCatalog.games.firstOrNull { g ->
-                        g.id == rawId || dolAscii.contains(g.releaseTag)
+                        g.id == rawId || (g.id == "GGPE02" && rawId == "GNLE82") || dolAscii.contains(g.releaseTag)
                     }
 
                     if (detectedGame != null) {
@@ -190,7 +190,7 @@ object DiscVerifier {
                         dolSha1 = sha1,
                         detectedRelease = "",
                         detectedBuilt = "",
-                        message = "Game ID \"$rawId\" is not supported. MametchiGP supports GGPE01 (Mario Kart Arcade GP) and GGPE02 (Mario Kart Arcade GP 2)."
+                        message = "Game ID \"$rawId\" is not supported. MametchiGP supports GGPE01 (Mario Kart Arcade GP) and GGPE02 / GNLE82 (Mario Kart Arcade GP 2)."
                     )
                 }
             } catch (e: Exception) {
@@ -254,7 +254,7 @@ object DiscVerifier {
         // Valid DVD CHD container detected; check filename hint for game assignment on Android
         val upper = displayName.uppercase()
         val guessedGame = when {
-            upper.contains("GGPE02") || upper.contains("GP2") || upper.contains("GP 2") -> GameCatalog.gameById("GGPE02")
+            upper.contains("GGPE02") || upper.contains("GNLE82") || upper.contains("GP2") || upper.contains("GP 2") -> GameCatalog.gameById("GGPE02")
             upper.contains("GGPE01") || upper.contains("GP1") || upper.contains("GP 1") -> GameCatalog.gameById("GGPE01")
             else -> GameCatalog.gameById("GGPE02")
         }
