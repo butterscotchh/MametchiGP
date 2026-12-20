@@ -289,6 +289,8 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                         openGpViewModel.updateControls { it.copy(useDolphinOverlay = useNative) }
                         DolphinTriforceBridge.setDolphinOverlayEnabled(useNative)
                         emulationFragment?.refreshInputOverlay()
+                        DolphinTriforceBridge.registerInputOverride(force = true)
+                        DolphinTriforceBridge.ensureTriforceControllerBindings()
                     },
                     onQuickSave = { NativeLibrary.SaveState(9) },
                     onQuickLoad = { NativeLibrary.LoadState(9) },
@@ -432,10 +434,11 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             DolphinTriforceBridge.setDolphinOverlayEnabled(
                 openGpViewModel.uiState.value.controls.useDolphinOverlay
             )
-            DolphinTriforceBridge.ensureTriforceControllerBindings()
-            emulationFragment?.refreshInputOverlay()
-            updateDisplaySettings()
             DolphinTriforceBridge.registerInputOverride(force = true)
+            emulationFragment?.refreshInputOverlay()
+            DolphinTriforceBridge.registerInputOverride(force = true)
+            DolphinTriforceBridge.ensureTriforceControllerBindings()
+            updateDisplaySettings()
 
             if (pendingTestMenuPulse) {
                 pendingTestMenuPulse = false

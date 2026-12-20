@@ -36,8 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -100,8 +98,6 @@ private const val PRESSED_ALPHA_BOOST = 0.94f
 private object OverlayBtnId {
     const val COIN = "coin"
     const val START = "start"
-    const val SVC = "svc"
-    const val TEST = "test"
     const val LEFT = "left"
     const val RIGHT = "right"
     const val BACK = "back"
@@ -112,8 +108,6 @@ private object OverlayBtnId {
     fun displayName(id: String): String = when (id) {
         COIN -> "COIN"
         START -> "START"
-        SVC -> "SVC"
-        TEST -> "TEST"
         LEFT -> "LEFT"
         RIGHT -> "RIGHT"
         BACK -> "BACK"
@@ -166,8 +160,6 @@ fun TriforceEmulationOverlay(
     var cancelPressed by remember { mutableStateOf(false) }
     var startPressed by remember { mutableStateOf(false) }
     var coinPressed by remember { mutableStateOf(false) }
-    var servicePressed by remember { mutableStateOf(false) }
-    var testPressed by remember { mutableStateOf(false) }
 
     val activeLayout = if (isEditingLayout) draftLayout else state.controls.overlayLayout
     val idleAlpha = activeLayout.opacity.coerceIn(0.20f, 1.0f)
@@ -241,8 +233,6 @@ fun TriforceEmulationOverlay(
             cancelPressed = false
             startPressed = false
             coinPressed = false
-            servicePressed = false
-            testPressed = false
             DolphinTriforceBridge.sendAnalogState(0f, 0f, 0f)
             listOf(
                 CabinetControl.SteerLeft,
@@ -320,12 +310,6 @@ fun TriforceEmulationOverlay(
     val startAction = remember(state.controls.forceFeedbackPercent) {
         bindMomentaryButton(CabinetControl.Start, strongHaptic = true) { startPressed = it }.first
     }
-    val serviceAction = remember {
-        bindMomentaryButton(CabinetControl.Service) { servicePressed = it }.first
-    }
-    val testAction = remember {
-        bindMomentaryButton(CabinetControl.Test) { testPressed = it }.first
-    }
     val itemAction = remember(state.controls.forceFeedbackPercent) {
         bindMomentaryButton(CabinetControl.Item) { itemPressed = it }.first
     }
@@ -355,9 +339,7 @@ fun TriforceEmulationOverlay(
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
+        modifier = modifier.fillMaxSize()
     ) {
         val isLandscape = maxWidth > maxHeight
         val isWide = maxWidth >= 600.dp
@@ -411,6 +393,21 @@ fun TriforceEmulationOverlay(
             return (globalScale * activeLayout.placementFor(id).scale).coerceIn(0.55f, 1.9f)
         }
 
+        // Full-bleed tint overlay while editing layout (covers cutout area cleanly)
+        if (isEditingLayout) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OpenGpPalette.HudDark.copy(alpha = 0.25f))
+            )
+        }
+
+        // Safe-inset layer for floating HUD, arcade buttons, and layout editor panel
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+        ) {
         // Top Floating Header (title badge left + icons right; NEVER covers game area with a solid bar)
         if (!isEditingLayout) {
             Row(
@@ -462,14 +459,6 @@ fun TriforceEmulationOverlay(
                         }
                     )
                     FloatingIconButton(
-                        icon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = if (isPaused) "Resume emulation" else "Pause emulation",
-                        active = isPaused,
-                        idleAlpha = idleAlpha,
-                        testTag = "runtime_pause_button",
-                        onClick = { onSetPaused(!isPaused) }
-                    )
-                    FloatingIconButton(
                         icon = Icons.Rounded.Speed,
                         contentDescription = "Toggle FPS HUD",
                         active = state.showFpsOverlay,
@@ -495,23 +484,14 @@ fun TriforceEmulationOverlay(
             }
         }
 
-        // Faint tint overlay while editing layout so user sees drag targets clearly over the game
-        if (isEditingLayout) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(OpenGpPalette.HudDark.copy(alpha = 0.25f))
-            )
-        }
-
         // 100% Independently Floating & Draggable Arcade Controls on the Top Layer
         if ((showTouchDeck || isEditingLayout) && activeDialog == EmulationOverlayDialog.None) {
-            // Top Utility Controls: COIN, START, SVC, TEST
+            // Top Utility Controls: COIN, START
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = if (isLandscape) 6.dp else 54.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FloatingUtilityPill(
@@ -543,36 +523,6 @@ fun TriforceEmulationOverlay(
                     onDrag = { dx, dy -> onDragButton(OverlayBtnId.START, dx, dy) },
                     onPressChange = startAction,
                     testTag = "cabinet_start_button"
-                )
-                FloatingUtilityPill(
-                    id = OverlayBtnId.SVC,
-                    label = "SVC",
-                    pressed = servicePressed,
-                    accent = OpenGpPalette.Blue,
-                    idleAlpha = idleAlpha,
-                    scale = scaleFor(OverlayBtnId.SVC),
-                    offset = placementOffset(OverlayBtnId.SVC),
-                    isEditing = isEditingLayout,
-                    isSelected = selectedEditId == OverlayBtnId.SVC,
-                    onSelect = { selectedEditId = OverlayBtnId.SVC },
-                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.SVC, dx, dy) },
-                    onPressChange = serviceAction,
-                    testTag = "cabinet_service_button"
-                )
-                FloatingUtilityPill(
-                    id = OverlayBtnId.TEST,
-                    label = "TEST",
-                    pressed = testPressed,
-                    accent = OpenGpPalette.Green,
-                    idleAlpha = idleAlpha,
-                    scale = scaleFor(OverlayBtnId.TEST),
-                    offset = placementOffset(OverlayBtnId.TEST),
-                    isEditing = isEditingLayout,
-                    isSelected = selectedEditId == OverlayBtnId.TEST,
-                    onSelect = { selectedEditId = OverlayBtnId.TEST },
-                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.TEST, dx, dy) },
-                    onPressChange = testAction,
-                    testTag = "cabinet_test_button"
                 )
             }
 
@@ -874,13 +824,15 @@ fun TriforceEmulationOverlay(
                 )
             }
         }
+        } // end safeDrawingPadding HUD/controls Box
 
-        // Pause Card Modal (Cream & Navy)
+        // Pause Card Modal (Full-bleed backdrop covers display cutouts cleanly)
         if (activeDialog == EmulationOverlayDialog.PauseCard) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(OpenGpPalette.Navy.copy(alpha = 0.65f)),
+                    .background(OpenGpPalette.Navy.copy(alpha = 0.65f))
+                    .safeDrawingPadding(),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
@@ -920,9 +872,9 @@ fun TriforceEmulationOverlay(
                         )
                         OpenGpBigButton(
                             label = if (state.controls.useDolphinOverlay) {
-                                "Controls: Dolphin (Tap for Floating)"
+                                "Controls: Dolphin"
                             } else {
-                                "Controls: Floating (Tap for Dolphin)"
+                                "Controls: MametchiGP"
                             },
                             kind = ButtonKind.Quiet,
                             testTag = "in_game_toggle_overlay_mode_button",
@@ -968,7 +920,7 @@ fun TriforceEmulationOverlay(
                             }
                         )
                         Text(
-                            text = "Test Menu tip: SVC moves cursor, TEST selects. Auto camera bypass patch is configured in Settings → Camera.",
+                            text = "Test Menu tip: Tap Trigger Test Switch (F2) above, or use X (Service) / Y (Test) in Dolphin overlay. Camera bypass is in Settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = OpenGpPalette.Dim
                         )
@@ -1020,18 +972,24 @@ fun TriforceEmulationOverlay(
                 color = OpenGpPalette.Cream,
                 modifier = Modifier.fillMaxSize()
             ) {
-                SettingsPagesScreen(
-                    state = state,
-                    onUpdateSettings = onUpdateSettings,
-                    onUpdateControls = onUpdateControls,
-                    onAddBinding = onAddBinding,
-                    onRemoveBinding = onRemoveBinding,
-                    onRestoreDefaultControls = onRestoreDefaultControls,
-                    onToggleFpsOverlay = onToggleFpsOverlay,
-                    onExportSettingsToml = onExportSettingsToml,
-                    inGameMode = true,
-                    onDone = { onSetActiveDialog(EmulationOverlayDialog.PauseCard) }
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeDrawingPadding()
+                ) {
+                    SettingsPagesScreen(
+                        state = state,
+                        onUpdateSettings = onUpdateSettings,
+                        onUpdateControls = onUpdateControls,
+                        onAddBinding = onAddBinding,
+                        onRemoveBinding = onRemoveBinding,
+                        onRestoreDefaultControls = onRestoreDefaultControls,
+                        onToggleFpsOverlay = onToggleFpsOverlay,
+                        onExportSettingsToml = onExportSettingsToml,
+                        inGameMode = true,
+                        onDone = { onSetActiveDialog(EmulationOverlayDialog.PauseCard) }
+                    )
+                }
             }
         }
     }

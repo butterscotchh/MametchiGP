@@ -78,6 +78,7 @@ import com.example.model.OpenGpSettings
 import com.example.model.OverlayLayoutConfig
 import com.example.ui.components.ButtonKind
 import com.example.ui.components.NamCamTestPattern
+import com.example.ui.components.OpenGpBigButton
 import com.example.ui.components.OpenGpDivider
 import com.example.ui.components.OpenGpInfoBox
 import com.example.ui.components.OpenGpPillButton
@@ -116,6 +117,7 @@ fun SettingsPagesScreen(
 ) {
     var currentPage by remember { mutableStateOf(SettingsPage.Game) }
     var showTomlDialog by remember { mutableStateOf(false) }
+    var showGameGuideDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 600.dp
@@ -194,6 +196,7 @@ fun SettingsPagesScreen(
                         onAddBinding = onAddBinding,
                         onRemoveBinding = onRemoveBinding,
                         onRestoreDefaultControls = onRestoreDefaultControls,
+                        onOpenGameGuide = { showGameGuideDialog = true },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -255,6 +258,7 @@ fun SettingsPagesScreen(
                     onAddBinding = onAddBinding,
                     onRemoveBinding = onRemoveBinding,
                     onRestoreDefaultControls = onRestoreDefaultControls,
+                    onOpenGameGuide = { showGameGuideDialog = true },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -282,6 +286,86 @@ fun SettingsPagesScreen(
             }
         )
     }
+
+    if (showGameGuideDialog) {
+        HowToGetGameDialog(onDismiss = { showGameGuideDialog = false })
+    }
+}
+
+@Composable
+private fun HowToGetGameDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OpenGpPalette.CreamCard,
+        title = {
+            Text(
+                text = "How do I get the game?",
+                style = MaterialTheme.typography.titleLarge,
+                color = OpenGpPalette.Navy
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "MametchiGP does not include or link to copyrighted game files or BIOS firmware. To play, prepare your own legally dumped files:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OpenGpPalette.Dim
+                )
+                Surface(
+                    color = OpenGpPalette.CreamSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "1. Game Disc Image",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OpenGpPalette.Navy
+                        )
+                        Text(
+                            text = "Use your own dump of Mario Kart Arcade GP (GGPE01) or Arcade GP 2 (GGPE02 / GNLE82) in .iso, .gcm, or .chd format, then select it via Games → Add Disc Image.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OpenGpPalette.Ink
+                        )
+                    }
+                }
+                Surface(
+                    color = OpenGpPalette.CreamSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "2. Triforce BIOS (segaboot.gcm)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OpenGpPalette.Navy
+                        )
+                        Text(
+                            text = "Dump segaboot.gcm from your own Triforce hardware and import it from the Games tab. MametchiGP places it in User/Triforce/segaboot.gcm automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OpenGpPalette.Ink
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = OpenGpPalette.Navy)
+            }
+        }
+    )
 }
 
 @Composable
@@ -294,6 +378,7 @@ private fun SettingsPageContent(
     onAddBinding: (DeviceKind, CabinetControl, String) -> Unit,
     onRemoveBinding: (DeviceKind, CabinetControl, Int) -> Unit,
     onRestoreDefaultControls: () -> Unit,
+    onOpenGameGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
@@ -373,6 +458,15 @@ private fun SettingsPageContent(
                         checked = s.freePlay,
                         testTag = "free_play_toggle",
                         onCheckedChange = { v -> onUpdateSettings { it.copy(freePlay = v) } }
+                    )
+                }
+                item {
+                    OpenGpDivider()
+                    OpenGpBigButton(
+                        label = "How do I get the game?",
+                        kind = ButtonKind.Quiet,
+                        testTag = "how_to_get_game_button",
+                        onClick = onOpenGameGuide
                     )
                 }
             }

@@ -20,6 +20,7 @@ import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.features.input.model.ControllerInterface
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.input.model.MappingCommon
+import org.dolphinemu.dolphinemu.features.input.model.controlleremu.ControlGroup
 import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedController
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
@@ -326,9 +327,10 @@ object DolphinTriforceBridge {
     }
 
     /**
-     * Ensures GCPad 0 has a valid default device, standard defaults if empty, and Triforce
-     * Coin / Service / Test virtual keyboard fallback expressions so inputs register reliably
-     * on both MametchiGP floating controls and Dolphin's built-in overlay.
+     * Ensures GCPad 0 has a valid default device, enabled groups, and complete Touchscreen +
+     * Triforce Coin / Service / Test bindings synced with C++ ControlReferences.
+     * Binding Triforce Coin -> Touchscreen Z (GCPAD_Z_BUTTON), Service -> X (GCPAD_X_BUTTON),
+     * and Test -> Y (GCPAD_Y_BUTTON) makes inputs work in both MametchiGP and Dolphin overlays.
      */
     fun ensureTriforceControllerBindings() {
         if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
@@ -336,7 +338,23 @@ object DolphinTriforceBridge {
             val gcPad = EmulatedController.getGcPad(0)
             val allDevices = runCatching { ControllerInterface.getAllDeviceStrings().toList() }
                 .getOrDefault(emptyList())
-            val currentDefault = gcPad.getDefaultDevice()
+            val touchDevice = allDevices.firstOrNull {
+                it.startsWith("Android/") && it.endsWith("/Touchscreen")
+            } ?: allDevices.firstOrNull {
+                it.contains("Touchscreen", ignoreCase = true)
+            } ?: "Android/0/Touchscreen"
+            val touchInputs = runCatching {
+                ControllerInterface.getDevice(touchDevice)?.getInputs()?.map { it.getName() }.orEmpty()
+            }.getOrDefault(emptyList())
+
+            val keyboardDevice = allDevices.firstOrNull {
+                it.contains("Keyboard", ignoreCase = true)
+            }
+            val keyboardInputs = if (keyboardDevice != null) {
+                runCatching {
+                    ControllerInterface.getDevice(keyboardDevice)?.getInputs()?.map { it.getName() }.orEmpty()
+                }.getOrDefault(emptyList())
+            } else emptyList()
 
             val groupCount = gcPad.getGroupCount()
             var hasAnyExpression = false
@@ -354,53 +372,205 @@ object DolphinTriforceBridge {
             }
 
             var changed = false
-            if (currentDefault.isBlank() && !hasAnyExpression) {
+            var defaultDeviceChanged = false
+            val initialDefault = gcPad.getDefaultDevice()
+            if (initialDefault.isBlank()) {
+                gcPad.setDefaultDevice(touchDevice)
+                defaultDeviceChanged = true
+                changed = true
+            }
+            if (!hasAnyExpression) {
                 gcPad.loadDefaultSettings()
                 changed = true
-            }
-            if (gcPad.getDefaultDevice().isBlank()) {
-                val touchDevice = allDevices.firstOrNull {
-                    it.startsWith("Android/") && it.endsWith("/Touchscreen")
-                } ?: allDevices.firstOrNull {
-                    it.contains("Touchscreen", ignoreCase = true)
-                } ?: "Android/0/Touchscreen"
-                gcPad.setDefaultDevice(touchDevice)
-                changed = true
+                defaultDeviceChanged = true
             }
 
+            val activeDefault = gcPad.getDefaultDevice().ifBlank { touchDevice }
+
+            fun findMatchingControlName(inputs: List<String>, candidates: List<String>): String? {
+                if (inputs.isEmpty()) return null
+                for (candidate in candidates) {
+                    val exact = inputs.firstOrNull { it.equals(candidate, ignoreCase = true) }
+                    if (exact != null) return exact
+                }
+                val normInputs = inputs.map { it to it.lowercase().replace(Regex("[^a-z0-9+-]"), "") }
+                for (candidate in candidates) {
+                    val normCand = candidate.lowercase().replace(Regex("[^a-z0-9+-]"), "")
+                    val match = normInputs.firstOrNull { it.second == normCand }
+                    if (match != null) return match.first
+                }
+                return null
+            }
+
+            fun buildExpr(device: String, inputs: List<String>, vararg candidates: String): String? {
+                val matched = findMatchingControlName(inputs, candidates.toList()) ?: return null
+                return MappingCommon.getExpressionForControl(matched, device, activeDefault)
+                    .takeIf { it.isNotBlank() }
+            }
+
+            // Clean up any stale unqualified synthetic key tokens written by earlier builds
+            val staleBareTokens = setOf(
+                "`KEYCODE_5`", "`KEYCODE_C`", "`BUTTON_SELECT`", "`KEYCODE_F1`", "`KEYCODE_F2`"
+            )
+
+            fun mergeExpressions(existingRaw: String, vararg requiredExprs: String?): String {
+                val parts = existingRaw
+                    .split('|')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() && it !in staleBareTokens }
+                    .toMutableList()
+                for (expr in requiredExprs) {
+                    if (!expr.isNullOrBlank() && parts.none { it == expr }) {
+                        parts.add(expr)
+                    }
+                }
+                return parts.joinToString(" | ")
+            }
+
+            // Pre-read Buttons group Z/X/Y expressions in case touchInputs wasn't populated yet
+            var fallbackButtonsZ = ""
+            var fallbackButtonsX = ""
+            var fallbackButtonsY = ""
             for (g in 0 until groupCount) {
                 val group = gcPad.getGroup(g)
-                val ctrlCount = group.getControlCount()
-                for (c in 0 until ctrlCount) {
-                    val control = group.getControl(c)
-                    val name = control.getUiName().lowercase()
-                    val ref = control.getControlReference()
-                    if (!ref.isInput()) continue
-                    val current = ref.getExpression().trim()
-                    val requiredToken = when {
-                        name.contains("coin") -> "`KEYCODE_5`"
-                        name.contains("service") -> "`KEYCODE_F1`"
-                        name.contains("test") -> "`KEYCODE_F2`"
-                        else -> null
-                    }
-                    if (requiredToken != null) {
-                        val updated = when {
-                            current.isBlank() -> when {
-                                name.contains("coin") -> "`KEYCODE_5` | `KEYCODE_C` | `BUTTON_SELECT`"
-                                name.contains("service") -> "`KEYCODE_F1`"
-                                else -> "`KEYCODE_F2`"
-                            }
-                            !current.contains(requiredToken) -> "$current | $requiredToken"
-                            else -> current
-                        }
-                        if (updated != current) {
-                            ref.setExpression(updated)
-                            gcPad.updateSingleControlReference(ref)
-                            changed = true
+                if (group.getGroupType() == ControlGroup.TYPE_BUTTONS ||
+                    group.getUiName().equals("Buttons", ignoreCase = true)
+                ) {
+                    for (c in 0 until group.getControlCount()) {
+                        val ctrl = group.getControl(c)
+                        val ref = ctrl.getControlReference()
+                        if (!ref.isInput()) continue
+                        when (ctrl.getUiName().lowercase()) {
+                            "z" -> fallbackButtonsZ = ref.getExpression().trim()
+                            "x" -> fallbackButtonsX = ref.getExpression().trim()
+                            "y" -> fallbackButtonsY = ref.getExpression().trim()
                         }
                     }
                 }
             }
+
+            val touchZExpr = buildExpr(touchDevice, touchInputs, "Button Z", "Z")
+                ?: fallbackButtonsZ.takeIf { it.isNotBlank() }
+            val touchXExpr = buildExpr(touchDevice, touchInputs, "Button X", "X")
+                ?: fallbackButtonsX.takeIf { it.isNotBlank() }
+            val touchYExpr = buildExpr(touchDevice, touchInputs, "Button Y", "Y")
+                ?: fallbackButtonsY.takeIf { it.isNotBlank() }
+            val touchAExpr = buildExpr(touchDevice, touchInputs, "Button A", "A")
+            val touchBExpr = buildExpr(touchDevice, touchInputs, "Button B", "B")
+            val touchStartExpr = buildExpr(touchDevice, touchInputs, "Start", "Button Start")
+            val touchLExpr = buildExpr(touchDevice, touchInputs, "Trigger L", "Button L", "L")
+            val touchRExpr = buildExpr(touchDevice, touchInputs, "Trigger R", "Button R", "R")
+            val touchLAnalogExpr = buildExpr(touchDevice, touchInputs, "Trigger L-Analog", "L-Analog", "Trigger L", "L")
+            val touchRAnalogExpr = buildExpr(touchDevice, touchInputs, "Trigger R-Analog", "R-Analog", "Trigger R", "R")
+
+            val key5Expr = if (keyboardDevice != null) {
+                buildExpr(keyboardDevice, keyboardInputs, "5", "KEYCODE_5")
+            } else null
+            val keyF1Expr = if (keyboardDevice != null) {
+                buildExpr(keyboardDevice, keyboardInputs, "F1", "KEYCODE_F1")
+            } else null
+            val keyF2Expr = if (keyboardDevice != null) {
+                buildExpr(keyboardDevice, keyboardInputs, "F2", "KEYCODE_F2")
+            } else null
+
+            val debugDump = StringBuilder()
+
+            for (g in 0 until groupCount) {
+                val group = gcPad.getGroup(g)
+                val groupName = group.getUiName()
+                val groupType = group.getGroupType()
+                val groupNameLower = groupName.lowercase()
+
+                if (group.getDefaultEnabledValue() != ControlGroup.DEFAULT_ENABLED_ALWAYS &&
+                    !group.getEnabled() &&
+                    (groupNameLower.contains("triforce") ||
+                        groupNameLower.contains("button") ||
+                        groupNameLower.contains("trigger") ||
+                        groupNameLower.contains("stick") ||
+                        groupNameLower.contains("d-pad") ||
+                        groupNameLower.contains("dpad"))
+                ) {
+                    group.setEnabled(true)
+                    changed = true
+                }
+
+                debugDump.append("[Group:$groupName(t=$groupType,en=${group.getEnabled()}) ")
+
+                val ctrlCount = group.getControlCount()
+                for (c in 0 until ctrlCount) {
+                    val control = group.getControl(c)
+                    val uiName = control.getUiName()
+                    val name = uiName.lowercase()
+                    val ref = control.getControlReference()
+                    if (!ref.isInput()) continue
+
+                    val current = ref.getExpression().trim()
+                    val desiredTouchExpr: String? = when {
+                        name.contains("coin") -> touchZExpr
+                        name.contains("service") -> touchXExpr
+                        name.contains("test") -> touchYExpr
+                        groupType == ControlGroup.TYPE_BUTTONS || groupNameLower == "buttons" -> when (name) {
+                            "a" -> touchAExpr
+                            "b" -> touchBExpr
+                            "x" -> touchXExpr
+                            "y" -> touchYExpr
+                            "z" -> touchZExpr
+                            "start" -> touchStartExpr
+                            else -> null
+                        }
+                        groupType == ControlGroup.TYPE_TRIGGERS ||
+                            groupType == ControlGroup.TYPE_MIXED_TRIGGERS ||
+                            groupNameLower.contains("trigger") -> when (name) {
+                            "l" -> touchLExpr
+                            "r" -> touchRExpr
+                            "l-analog", "l analog" -> touchLAnalogExpr
+                            "r-analog", "r analog" -> touchRAnalogExpr
+                            else -> null
+                        }
+                        groupNameLower.contains("main stick") -> when (name) {
+                            "up" -> buildExpr(touchDevice, touchInputs, "Main Stick Up", "Main Up", "Main Stick Y+", "Up")
+                            "down" -> buildExpr(touchDevice, touchInputs, "Main Stick Down", "Main Down", "Main Stick Y-", "Down")
+                            "left" -> buildExpr(touchDevice, touchInputs, "Main Stick Left", "Main Left", "Main Stick X-", "Left")
+                            "right" -> buildExpr(touchDevice, touchInputs, "Main Stick Right", "Main Right", "Main Stick X+", "Right")
+                            else -> null
+                        }
+                        groupNameLower.contains("d-pad") || groupNameLower.contains("dpad") -> when (name) {
+                            "up" -> buildExpr(touchDevice, touchInputs, "D-Pad Up", "Pad N", "DPad Up", "Up")
+                            "down" -> buildExpr(touchDevice, touchInputs, "D-Pad Down", "Pad S", "DPad Down", "Down")
+                            "left" -> buildExpr(touchDevice, touchInputs, "D-Pad Left", "Pad W", "DPad Left", "Left")
+                            "right" -> buildExpr(touchDevice, touchInputs, "D-Pad Right", "Pad E", "DPad Right", "Right")
+                            else -> null
+                        }
+                        else -> null
+                    }
+
+                    val extraKeyExpr: String? = when {
+                        name.contains("coin") -> key5Expr
+                        name.contains("service") -> keyF1Expr
+                        name.contains("test") -> keyF2Expr
+                        else -> null
+                    }
+
+                    val updated = if (desiredTouchExpr != null || extraKeyExpr != null ||
+                        staleBareTokens.any { current.contains(it) }
+                    ) {
+                        mergeExpressions(current, desiredTouchExpr, extraKeyExpr)
+                    } else {
+                        current
+                    }
+
+                    if (updated != current) {
+                        ref.setExpression(updated)
+                        gcPad.updateSingleControlReference(ref)
+                        changed = true
+                    } else if (defaultDeviceChanged) {
+                        gcPad.updateSingleControlReference(ref)
+                    }
+                    debugDump.append("$uiName='$updated' ")
+                }
+                debugDump.append("] ")
+            }
+
             if (changed) {
                 MappingCommon.save()
             }
@@ -409,7 +579,8 @@ object DolphinTriforceBridge {
                 "ensureTriforceControllerBindings: running=${NativeLibrary.IsRunning()} " +
                     "si0=${IntSetting.MAIN_SI_DEVICE_0.int} overlayGc=${IntSetting.MAIN_OVERLAY_GC_CONTROLLER.int} " +
                     "showOverlay=${BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean} " +
-                    "defaultDevice='${gcPad.getDefaultDevice()}' devices=$allDevices changed=$changed"
+                    "defaultDevice='${gcPad.getDefaultDevice()}' touchDevice='$touchDevice' " +
+                    "touchInputs=$touchInputs devices=$allDevices changed=$changed groups=$debugDump"
             )
         }.onFailure { err ->
             Log.e("MametchiGPInput", "ensureTriforceControllerBindings failed", err)
