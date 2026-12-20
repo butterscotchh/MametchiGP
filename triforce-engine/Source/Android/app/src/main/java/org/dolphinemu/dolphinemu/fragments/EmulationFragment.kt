@@ -22,6 +22,7 @@ import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
+import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.Log
@@ -83,17 +84,24 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         doneButton?.setOnClickListener { stopConfiguringControls() }
 
         if (inputOverlay != null) {
-            view.post {
-                val overlayX = inputOverlay!!.left
-                val overlayY = inputOverlay!!.top
-                inputOverlay?.setSurfacePosition(
-                    Rect(
-                        surfaceView.left - overlayX,
-                        surfaceView.top - overlayY,
-                        surfaceView.right - overlayX,
-                        surfaceView.bottom - overlayY
+            val updateSurfacePosition = {
+                val overlay = inputOverlay
+                if (overlay != null) {
+                    val overlayX = overlay.left
+                    val overlayY = overlay.top
+                    overlay.setSurfacePosition(
+                        Rect(
+                            surfaceView.left - overlayX,
+                            surfaceView.top - overlayY,
+                            surfaceView.right - overlayX,
+                            surfaceView.bottom - overlayY
+                        )
                     )
-                )
+                }
+            }
+            view.post { updateSurfacePosition() }
+            surfaceView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                updateSurfacePosition()
             }
         }
     }
@@ -143,9 +151,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun initInputPointer() = inputOverlay?.initTouchPointer()
 
     fun refreshInputOverlay() {
-        inputOverlay?.visibility =
-            if (BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean) View.VISIBLE else View.GONE
+        val showNativeOverlay = BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean
+        inputOverlay?.visibility = if (showNativeOverlay) View.VISIBLE else View.GONE
         inputOverlay?.refreshControls()
+        if (!showNativeOverlay && NativeLibrary.IsRunning()) {
+            DolphinTriforceBridge.registerInputOverride(force = true)
+        }
     }
 
     fun refreshOverlayPointer() = inputOverlay?.refreshOverlayPointer()

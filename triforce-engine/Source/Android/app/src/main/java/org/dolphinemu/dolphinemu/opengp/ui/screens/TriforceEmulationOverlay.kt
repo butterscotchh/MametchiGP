@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
@@ -134,6 +133,7 @@ fun TriforceEmulationOverlay(
     onSetActiveDialog: (EmulationOverlayDialog) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onToggleFpsOverlay: () -> Unit,
+    onToggleDolphinOverlay: (Boolean) -> Unit,
     onQuickSave: () -> Unit,
     onQuickLoad: () -> Unit,
     onResetEmulation: () -> Unit,
@@ -181,7 +181,7 @@ fun TriforceEmulationOverlay(
     }
 
     // Ensure Dolphin InputOverrider is registered whenever entering live play
-    LaunchedEffect(activeDialog, isEditingLayout) {
+    LaunchedEffect(activeDialog, isEditingLayout, state.controls.useDolphinOverlay) {
         if (activeDialog == EmulationOverlayDialog.None && !isEditingLayout) {
             DolphinTriforceBridge.registerInputOverride(force = true)
         }
@@ -442,11 +442,24 @@ fun TriforceEmulationOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingIconButton(
                         icon = Icons.Rounded.Gamepad,
-                        contentDescription = if (showTouchDeck) "Hide touch controls" else "Show touch controls",
-                        active = showTouchDeck,
+                        contentDescription = if (state.controls.useDolphinOverlay) {
+                            "Switch to MametchiGP floating buttons"
+                        } else if (showTouchDeck) {
+                            "Hide touch controls"
+                        } else {
+                            "Show touch controls"
+                        },
+                        active = showTouchDeck || state.controls.useDolphinOverlay,
                         idleAlpha = idleAlpha,
                         testTag = "runtime_toggle_deck_button",
-                        onClick = { showTouchDeck = !showTouchDeck }
+                        onClick = {
+                            if (state.controls.useDolphinOverlay) {
+                                onToggleDolphinOverlay(false)
+                                showTouchDeck = true
+                            } else {
+                                showTouchDeck = !showTouchDeck
+                            }
+                        }
                     )
                     FloatingIconButton(
                         icon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
@@ -563,7 +576,8 @@ fun TriforceEmulationOverlay(
                 )
             }
 
-            // Bottom-Left: LEFT & RIGHT Steering Buttons
+            // Bottom-Left: LEFT & RIGHT Steering Buttons (hidden in Dolphin built-in overlay mode for touch pass-through)
+            if (!state.controls.useDolphinOverlay || isEditingLayout) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -690,6 +704,7 @@ fun TriforceEmulationOverlay(
                         testTag = "cabinet_gas_pedal"
                     )
                 }
+            }
             }
         }
 
@@ -904,10 +919,27 @@ fun TriforceEmulationOverlay(
                             }
                         )
                         OpenGpBigButton(
+                            label = if (state.controls.useDolphinOverlay) {
+                                "Controls: Dolphin (Tap for Floating)"
+                            } else {
+                                "Controls: Floating (Tap for Dolphin)"
+                            },
+                            kind = ButtonKind.Quiet,
+                            testTag = "in_game_toggle_overlay_mode_button",
+                            onClick = {
+                                val next = !state.controls.useDolphinOverlay
+                                onToggleDolphinOverlay(next)
+                                if (!next) showTouchDeck = true
+                            }
+                        )
+                        OpenGpBigButton(
                             label = "Edit Button Layout",
                             kind = ButtonKind.Quiet,
                             testTag = "in_game_edit_layout_button",
                             onClick = {
+                                if (state.controls.useDolphinOverlay) {
+                                    onToggleDolphinOverlay(false)
+                                }
                                 draftLayout = state.controls.overlayLayout
                                 selectedEditId = null
                                 isEditingLayout = true

@@ -114,6 +114,12 @@ fun ControlsSettingsSection(
 
         if (controls.activeDevice == DeviceKind.Touch) {
             OpenGpSettingToggleRow(
+                label = "Use Dolphin built-in overlay",
+                help = "Switch between MametchiGP floating arcade buttons and Dolphin's built-in GameCube overlay.",
+                checked = controls.useDolphinOverlay,
+                onCheckedChange = { v -> onUpdateControls { it.copy(useDolphinOverlay = v) } }
+            )
+            OpenGpSettingToggleRow(
                 label = "Accelerometer tilt steering",
                 help = "Steer by tilting your phone or tablet horizontally in addition to on-screen buttons.",
                 checked = controls.gyroSteeringEnabled,

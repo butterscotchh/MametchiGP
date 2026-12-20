@@ -285,6 +285,11 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                     onToggleFpsOverlay = {
                         openGpViewModel.toggleFpsOverlay()
                     },
+                    onToggleDolphinOverlay = { useNative ->
+                        openGpViewModel.updateControls { it.copy(useDolphinOverlay = useNative) }
+                        DolphinTriforceBridge.setDolphinOverlayEnabled(useNative)
+                        emulationFragment?.refreshInputOverlay()
+                    },
                     onQuickSave = { NativeLibrary.SaveState(9) },
                     onQuickLoad = { NativeLibrary.LoadState(9) },
                     onResetEmulation = { emulationFragment?.resetEmulation() },
@@ -394,7 +399,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
 
         Hotkeys.setEnabled(true)
-        DolphinTriforceBridge.registerInputOverride()
+        if (NativeLibrary.IsRunning()) {
+            DolphinTriforceBridge.registerInputOverride()
+        }
         openGpPausedState = hasUserPausedEmulation
     }
 
@@ -422,6 +429,10 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             title = currentDesc
             openGpTitleState = currentDesc
 
+            DolphinTriforceBridge.setDolphinOverlayEnabled(
+                openGpViewModel.uiState.value.controls.useDolphinOverlay
+            )
+            DolphinTriforceBridge.ensureTriforceControllerBindings()
             emulationFragment?.refreshInputOverlay()
             updateDisplaySettings()
             DolphinTriforceBridge.registerInputOverride(force = true)

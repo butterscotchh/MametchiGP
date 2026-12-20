@@ -7,28 +7,13 @@
     android:keepScreenOn="true"
     tools:context="org.dolphinemu.dolphinemu.fragments.EmulationFragment">
 
-    <!-- Places the emulation surface to the top half of the screen -->
-    <LinearLayout
-        android:layout_width="match_parent"
+    <!-- This is what everything is rendered to during emulation -->
+    <SurfaceView
+        android:id="@+id/surface_emulation"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:baselineAligned="false">
-
-        <!-- This is what everything is rendered to during emulation -->
-        <SurfaceView
-            android:id="@+id/surface_emulation"
-            android:layout_height="0dp"
-            android:layout_width="wrap_content"
-            android:layout_weight="1"
-            android:focusable="false"
-            android:focusableInTouchMode="false" />
-
-        <RelativeLayout
-            android:layout_width="wrap_content"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-    </LinearLayout>
+        android:layout_width="match_parent"
+        android:focusable="false"
+        android:focusableInTouchMode="false" />
 
     <!-- This is the onscreen input overlay -->
     <org.dolphinemu.dolphinemu.overlay.InputOverlay

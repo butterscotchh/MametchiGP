@@ -97,6 +97,7 @@ data class ControlsConfig(
     val gamepadDeadzonePercent: Int = 12,
     val forceFeedbackPercent: Int = 100,
     val backgroundInput: Boolean = false,
+    val useDolphinOverlay: Boolean = false,
     val overlayLayout: OverlayLayoutConfig = OverlayLayoutConfig(),
     val bindings: Map<DeviceKind, Map<CabinetControl, List<String>>> = defaultBindings()
 ) {

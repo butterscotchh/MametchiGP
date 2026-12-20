@@ -8,6 +8,7 @@ import android.os.VibrationEffect
 import android.os.SystemClock
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -128,8 +129,13 @@ object DolphinTriforceBridge {
             )
             IntSetting.MAIN_AUDIO_VOLUME.setInt(NativeConfig.LAYER_BASE, settings.volume)
 
-            // Disable Dolphin's default XML overlay in favor of OpenGP's 13-control arcade deck
-            BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(NativeConfig.LAYER_BASE, false)
+            // Always bind overlay/overrider to GameCube port 0 (AM-Baseboard)
+            IntSetting.MAIN_OVERLAY_GC_CONTROLLER.setInt(NativeConfig.LAYER_BASE, 0)
+            // Respect user preference between MametchiGP floating deck and Dolphin built-in overlay
+            BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(
+                NativeConfig.LAYER_BASE,
+                controls.useDolphinOverlay
+            )
 
             // Force Dolphin core telemetry & RetroAchievements offline
             BooleanSetting.MAIN_ANALYTICS_ENABLED.setBoolean(NativeConfig.LAYER_BASE, false)
@@ -310,17 +316,58 @@ object DolphinTriforceBridge {
     @Volatile
     private var isOverrideRegistered: Boolean = false
 
+    fun setDolphinOverlayEnabled(enabled: Boolean) {
+        if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
+        runCatching {
+            IntSetting.MAIN_OVERLAY_GC_CONTROLLER.setInt(NativeConfig.LAYER_BASE, 0)
+            BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(NativeConfig.LAYER_BASE, enabled)
+            NativeConfig.save(NativeConfig.LAYER_BASE)
+        }
+    }
+
     /**
-     * Ensures Triforce Coin / Service / Test controls on GCPad 0 accept both Dolphin virtual
-     * keyboard fallbacks and standard button codes so touch controls always register even if
-     * an older GCPadNew.ini already had blank or mismatched expressions.
+     * Ensures GCPad 0 has a valid default device, standard defaults if empty, and Triforce
+     * Coin / Service / Test virtual keyboard fallback expressions so inputs register reliably
+     * on both MametchiGP floating controls and Dolphin's built-in overlay.
      */
     fun ensureTriforceControllerBindings() {
         if (!DirectoryInitialization.areDolphinDirectoriesReady()) return
         runCatching {
             val gcPad = EmulatedController.getGcPad(0)
+            val allDevices = runCatching { ControllerInterface.getAllDeviceStrings().toList() }
+                .getOrDefault(emptyList())
+            val currentDefault = gcPad.getDefaultDevice()
+
             val groupCount = gcPad.getGroupCount()
+            var hasAnyExpression = false
+            for (g in 0 until groupCount) {
+                val group = gcPad.getGroup(g)
+                val ctrlCount = group.getControlCount()
+                for (c in 0 until ctrlCount) {
+                    val ref = group.getControl(c).getControlReference()
+                    if (ref.isInput() && ref.getExpression().isNotBlank()) {
+                        hasAnyExpression = true
+                        break
+                    }
+                }
+                if (hasAnyExpression) break
+            }
+
             var changed = false
+            if (currentDefault.isBlank() && !hasAnyExpression) {
+                gcPad.loadDefaultSettings()
+                changed = true
+            }
+            if (gcPad.getDefaultDevice().isBlank()) {
+                val touchDevice = allDevices.firstOrNull {
+                    it.startsWith("Android/") && it.endsWith("/Touchscreen")
+                } ?: allDevices.firstOrNull {
+                    it.contains("Touchscreen", ignoreCase = true)
+                } ?: "Android/0/Touchscreen"
+                gcPad.setDefaultDevice(touchDevice)
+                changed = true
+            }
+
             for (g in 0 until groupCount) {
                 val group = gcPad.getGroup(g)
                 val ctrlCount = group.getControlCount()
@@ -357,6 +404,15 @@ object DolphinTriforceBridge {
             if (changed) {
                 MappingCommon.save()
             }
+            Log.i(
+                "MametchiGPInput",
+                "ensureTriforceControllerBindings: running=${NativeLibrary.IsRunning()} " +
+                    "si0=${IntSetting.MAIN_SI_DEVICE_0.int} overlayGc=${IntSetting.MAIN_OVERLAY_GC_CONTROLLER.int} " +
+                    "showOverlay=${BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean} " +
+                    "defaultDevice='${gcPad.getDefaultDevice()}' devices=$allDevices changed=$changed"
+            )
+        }.onFailure { err ->
+            Log.e("MametchiGPInput", "ensureTriforceControllerBindings failed", err)
         }
     }
 
@@ -381,10 +437,17 @@ object DolphinTriforceBridge {
     }
 
     fun registerInputOverride(force: Boolean = false) {
+        if (!NativeLibrary.IsRunning()) {
+            isOverrideRegistered = false
+            return
+        }
         if (!force && isOverrideRegistered) return
         runCatching {
             InputOverrider.registerGameCube(0)
             isOverrideRegistered = true
+        }.onFailure { err ->
+            Log.e("MametchiGPInput", "registerGameCube(0) failed", err)
+            isOverrideRegistered = false
         }
     }
 
@@ -400,7 +463,7 @@ object DolphinTriforceBridge {
         if (!isOverrideRegistered) {
             registerInputOverride(force = true)
         }
-        return true
+        return isOverrideRegistered
     }
 
     fun sendAnalogState(steer: Float, gas: Float, brake: Float) {

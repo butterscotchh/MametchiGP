@@ -181,6 +181,7 @@ class SettingsRepository(private val context: Context) {
         obj.put("gamepadDeadzonePercent", c.gamepadDeadzonePercent)
         obj.put("forceFeedbackPercent", c.forceFeedbackPercent)
         obj.put("backgroundInput", c.backgroundInput)
+        obj.put("useDolphinOverlay", c.useDolphinOverlay)
         val layoutObj = JSONObject()
         layoutObj.put("opacity", c.overlayLayout.opacity.toDouble())
         layoutObj.put("globalScale", c.overlayLayout.globalScale.toDouble())
@@ -265,6 +266,7 @@ class SettingsRepository(private val context: Context) {
                 gamepadDeadzonePercent = obj.optInt("gamepadDeadzonePercent", 12).coerceIn(0, 50),
                 forceFeedbackPercent = obj.optInt("forceFeedbackPercent", 100).coerceIn(0, 200),
                 backgroundInput = obj.optBoolean("backgroundInput", false),
+                useDolphinOverlay = obj.optBoolean("useDolphinOverlay", false),
                 overlayLayout = overlayLayout,
                 bindings = defaults
             )
