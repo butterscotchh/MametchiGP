@@ -14,13 +14,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Settings
@@ -29,6 +34,7 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -36,14 +42,17 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
@@ -241,7 +250,7 @@ private fun OpenGpLauncherShell(
 
         Scaffold(
             containerColor = OpenGpPalette.Cream,
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
@@ -259,7 +268,14 @@ private fun OpenGpLauncherShell(
                                         contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(dest.labelRes)) },
+                                label = {
+                                    Text(
+                                        text = stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = OpenGpPalette.InkOnNavy,
                                     selectedTextColor = OpenGpPalette.Navy,
@@ -280,40 +296,75 @@ private fun OpenGpLauncherShell(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(
-                        containerColor = OpenGpPalette.CreamCard,
-                        contentColor = OpenGpPalette.Ink,
+                    Surface(
+                        color = OpenGpPalette.CreamCard,
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        TopDestinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTo(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes)) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = OpenGpPalette.InkOnNavy,
-                                    selectedTextColor = OpenGpPalette.Navy,
-                                    indicatorColor = OpenGpPalette.Navy,
-                                    unselectedIconColor = OpenGpPalette.Dim,
-                                    unselectedTextColor = OpenGpPalette.Dim
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
+                        NavigationRail(
+                            containerColor = Color.Transparent,
+                            contentColor = OpenGpPalette.Ink,
+                            windowInsets = WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                            ),
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            TopDestinations.forEach { dest ->
+                                val selected = currentRoute == dest.route
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateTo(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(dest.labelRes)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(dest.labelRes),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = OpenGpPalette.InkOnNavy,
+                                        selectedTextColor = OpenGpPalette.Navy,
+                                        indicatorColor = OpenGpPalette.Navy,
+                                        unselectedIconColor = OpenGpPalette.Dim,
+                                        unselectedTextColor = OpenGpPalette.Dim
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag)
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(OpenGpPalette.Line)
+                    )
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .windowInsetsPadding(
+                            if (useRail) {
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Vertical + WindowInsetsSides.End
+                                )
+                            } else {
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                                )
+                            }
+                        ),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     NavHost(
@@ -321,7 +372,7 @@ private fun OpenGpLauncherShell(
                         startDestination = ROUTE_LIBRARY,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .widthIn(max = 960.dp)
+                            .widthIn(max = 1080.dp)
                     ) {
                         composable(ROUTE_LIBRARY) {
                             GamesLibraryScreen(

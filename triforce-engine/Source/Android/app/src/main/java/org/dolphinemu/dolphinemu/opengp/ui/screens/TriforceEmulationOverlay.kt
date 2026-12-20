@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
@@ -93,6 +94,8 @@ enum class EmulationOverlayDialog { None, PauseCard, Settings }
 private enum class EmulationConfirmAction { None, Reset, Quit }
 
 private const val MIN_PULSE_MS = 150L
+private const val HOP_PULSE_MS = 90L
+private const val DOUBLE_TAP_GAP_MS = 35L
 private const val PRESSED_ALPHA_BOOST = 0.94f
 
 private object OverlayBtnId {
@@ -157,6 +160,8 @@ fun TriforceEmulationOverlay(
     var gasPressed by remember { mutableStateOf(false) }
     var brakePressed by remember { mutableStateOf(false) }
     var jumpPressed by remember { mutableStateOf(false) }
+    var jumpPulseActive by remember { mutableStateOf(false) }
+    var jumpPulseJob by remember { mutableStateOf<Job?>(null) }
     var itemPressed by remember { mutableStateOf(false) }
     var timeAttackToggled by remember { mutableStateOf(false) }
     var startPressed by remember { mutableStateOf(false) }
@@ -185,11 +190,11 @@ fun TriforceEmulationOverlay(
         right: Boolean = steerRightPressed,
         gas: Boolean = gasPressed,
         brake: Boolean = brakePressed,
-        jump: Boolean = jumpPressed,
+        jumpPulse: Boolean = jumpPulseActive,
         tilt: Float = tiltSteer
     ) {
         val steer = ((if (right) 1f else 0f) - (if (left) 1f else 0f) + tilt).coerceIn(-1f, 1f)
-        val effectiveBrake = if (brake || jump) 1f else 0f
+        val effectiveBrake = if (brake || jumpPulse) 1f else 0f
         DolphinTriforceBridge.sendAnalogState(
             steer = steer,
             gas = if (gas) 1f else 0f,
@@ -232,6 +237,9 @@ fun TriforceEmulationOverlay(
             steerRightPressed = false
             gasPressed = false
             brakePressed = false
+            jumpPulseJob?.cancel()
+            jumpPulseJob = null
+            jumpPulseActive = false
             jumpPressed = false
             itemPressed = false
             timeAttackToggled = false
@@ -341,20 +349,36 @@ fun TriforceEmulationOverlay(
     }
     val brakeAction: (Boolean) -> Unit = { down ->
         brakePressed = down
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || jumpPressed)
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || jumpPulseActive)
         pushAnalogNow(brake = down)
     }
-    // Mario Kart Arcade GP 2 hops/drifts via Brake (L) tap while holding Gas (R)
+    // Mario Kart Arcade GP 2 hops/drifts (+ drift shield) on a crisp Brake (L) tap pulse while driving.
+    // Holding Brake continuously only decelerates, so JUMP always auto-releases after HOP_PULSE_MS.
     val jumpAction: (Boolean) -> Unit = { down ->
         jumpPressed = down
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || brakePressed)
-        pushAnalogNow(jump = down)
         if (down) {
             DolphinTriforceBridge.triggerHapticPulse(
                 context = context,
                 forceFeedbackPercent = state.controls.forceFeedbackPercent,
                 strong = false
             )
+            val needsReleaseGap = jumpPulseActive && !brakePressed
+            jumpPulseJob?.cancel()
+            jumpPulseJob = scope.launch {
+                if (needsReleaseGap) {
+                    jumpPulseActive = false
+                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, brakePressed)
+                    pushAnalogNow(jumpPulse = false)
+                    delay(DOUBLE_TAP_GAP_MS)
+                }
+                jumpPulseActive = true
+                DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, true)
+                pushAnalogNow(jumpPulse = true)
+                delay(HOP_PULSE_MS)
+                jumpPulseActive = false
+                DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, brakePressed)
+                pushAnalogNow(jumpPulse = false)
+            }
         }
     }
     val gasAction: (Boolean) -> Unit = { down ->
@@ -608,7 +632,7 @@ fun TriforceEmulationOverlay(
                     FloatingUtilityPill(
                         id = OverlayBtnId.JUMP,
                         label = "JUMP",
-                        pressed = jumpPressed,
+                        pressed = jumpPressed || jumpPulseActive,
                         accent = OpenGpPalette.HudMarquee,
                         idleAlpha = idleAlpha,
                         scale = scaleFor(OverlayBtnId.JUMP),
@@ -966,24 +990,19 @@ fun TriforceEmulationOverlay(
                 color = OpenGpPalette.Cream,
                 modifier = Modifier.fillMaxSize()
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                ) {
-                    SettingsPagesScreen(
-                        state = state,
-                        onUpdateSettings = onUpdateSettings,
-                        onUpdateControls = onUpdateControls,
-                        onAddBinding = onAddBinding,
-                        onRemoveBinding = onRemoveBinding,
-                        onRestoreDefaultControls = onRestoreDefaultControls,
-                        onToggleFpsOverlay = onToggleFpsOverlay,
-                        onExportSettingsToml = onExportSettingsToml,
-                        inGameMode = true,
-                        onDone = { onSetActiveDialog(EmulationOverlayDialog.PauseCard) }
-                    )
-                }
+                SettingsPagesScreen(
+                    state = state,
+                    onUpdateSettings = onUpdateSettings,
+                    onUpdateControls = onUpdateControls,
+                    onAddBinding = onAddBinding,
+                    onRemoveBinding = onRemoveBinding,
+                    onRestoreDefaultControls = onRestoreDefaultControls,
+                    onToggleFpsOverlay = onToggleFpsOverlay,
+                    onExportSettingsToml = onExportSettingsToml,
+                    inGameMode = true,
+                    applySafeInsets = true,
+                    onDone = { onSetActiveDialog(EmulationOverlayDialog.PauseCard) }
+                )
             }
         }
     }

@@ -123,7 +123,10 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun onPause() {
-        if (NativeLibrary.IsRunningAndUnpaused() && !NativeLibrary.IsShowingAlertMessage()) {
+        if (emulationActivity?.isRebootingEmulation != true &&
+            NativeLibrary.IsRunningAndUnpaused() &&
+            !NativeLibrary.IsShowingAlertMessage()
+        ) {
             Log.debug("[EmulationFragment] Pausing emulation.")
             NativeLibrary.PauseEmulation(true)
         }
@@ -136,7 +139,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun onDetach() {
-        NativeLibrary.clearEmulationActivity()
+        NativeLibrary.clearEmulationActivity(emulationActivity)
         super.onDetach()
     }
 

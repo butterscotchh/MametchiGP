@@ -544,9 +544,11 @@ object NativeLibrary {
     }
 
     @JvmStatic
-    fun clearEmulationActivity() {
-        Log.verbose("[NativeLibrary] Unregistering EmulationActivity.")
-        emulationActivityRef.clear()
+    fun clearEmulationActivity(emulationActivity: EmulationActivity? = null) {
+        if (emulationActivity == null || emulationActivityRef.get() === emulationActivity) {
+            Log.verbose("[NativeLibrary] Unregistering EmulationActivity.")
+            emulationActivityRef.clear()
+        }
     }
 
     @JvmStatic
@@ -557,7 +559,7 @@ object NativeLibrary {
             Log.warning("[NativeLibrary] EmulationActivity is null.")
         } else {
             Log.verbose("[NativeLibrary] Finishing EmulationActivity.")
-            emulationActivity.runOnUiThread(emulationActivity::finish)
+            emulationActivity.runOnUiThread(emulationActivity::finishOrReboot)
         }
     }
 

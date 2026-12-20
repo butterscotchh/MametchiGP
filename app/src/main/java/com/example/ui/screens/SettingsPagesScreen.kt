@@ -22,15 +22,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +67,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -112,6 +118,7 @@ fun SettingsPagesScreen(
     onRestoreDefaultControls: () -> Unit,
     onExportSettingsToml: () -> String,
     inGameMode: Boolean = false,
+    applySafeInsets: Boolean = false,
     onDone: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -120,9 +127,10 @@ fun SettingsPagesScreen(
     var showGameGuideDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
-        val sidebarWidth = if (maxWidth >= 840.dp) 224.dp else 192.dp
-        if (isWide) {
+        val isCompactHeight = maxHeight < 520.dp
+        val useSidebar = maxWidth >= 600.dp && !isCompactHeight
+        val sidebarWidth = if (maxWidth >= 840.dp) 216.dp else 184.dp
+        if (useSidebar) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Surface(
                     color = OpenGpPalette.CreamSoft,
@@ -133,6 +141,15 @@ fun SettingsPagesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (applySafeInsets) {
+                                    Modifier.windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                                        )
+                                    )
+                                } else Modifier
+                            )
                             .verticalScroll(rememberScrollState())
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -141,6 +158,8 @@ fun SettingsPagesScreen(
                             text = "Settings",
                             style = MaterialTheme.typography.headlineMedium,
                             color = OpenGpPalette.Navy,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                         SettingsPage.entries.forEach { page ->
@@ -158,6 +177,8 @@ fun SettingsPagesScreen(
                                     text = page.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                 )
                             }
@@ -171,7 +192,20 @@ fun SettingsPagesScreen(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(
+                            if (applySafeInsets) {
+                                Modifier.windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Vertical + WindowInsetsSides.End
+                                    )
+                                )
+                            } else Modifier
+                        )
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -202,18 +236,28 @@ fun SettingsPagesScreen(
                 }
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (applySafeInsets) {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                        } else Modifier
+                    )
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = currentPage.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = OpenGpPalette.Navy
+                        style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        color = OpenGpPalette.Navy,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OpenGpPillButton(label = "TOML", onClick = { showTomlDialog = true })

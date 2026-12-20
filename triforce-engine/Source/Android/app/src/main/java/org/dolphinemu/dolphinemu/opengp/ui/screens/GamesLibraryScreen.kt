@@ -108,18 +108,21 @@ fun GamesLibraryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(0.45f)
+                        .weight(0.47f)
                         .fillMaxHeight(),
                     contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        LibraryHeader(onAddClick = { filePicker.launch(arrayOf("*/*")) })
+                        LibraryHeader(
+                            compact = true,
+                            onAddClick = { filePicker.launch(arrayOf("*/*")) }
+                        )
                     }
                     item {
                         SegabootBiosStrip(
@@ -151,7 +154,7 @@ fun GamesLibraryScreen(
 
                 LazyColumn(
                     modifier = Modifier
-                        .weight(0.55f)
+                        .weight(0.53f)
                         .fillMaxHeight(),
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -252,18 +255,20 @@ fun GamesLibraryScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryHeader(onAddClick: () -> Unit) {
-    FlowRow(
+private fun LibraryHeader(
+    onAddClick: () -> Unit,
+    compact: Boolean = false
+) {
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(end = 12.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 color = OpenGpPalette.Navy,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -277,7 +282,7 @@ private fun LibraryHeader(onAddClick: () -> Unit) {
             )
         }
         OpenGpPillButton(
-            label = stringResource(R.string.action_add_image),
+            label = if (compact) "Add Disc" else stringResource(R.string.action_add_image),
             kind = ButtonKind.Quiet,
             testTag = "add_disc_image_button",
             onClick = onAddClick
@@ -389,7 +394,7 @@ private fun SegabootBiosStrip(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (status.installed) "Triforce BIOS Ready (segaboot.gcm)" else "Triforce BIOS Missing (segaboot.gcm)",
+                    text = if (status.installed) "BIOS Ready · segaboot.gcm" else "BIOS Missing · segaboot.gcm",
                     style = MaterialTheme.typography.labelLarge,
                     color = OpenGpPalette.Ink,
                     maxLines = 1,
@@ -397,9 +402,9 @@ private fun SegabootBiosStrip(
                 )
                 Text(
                     text = if (status.installed) {
-                        "${status.sizeBytes / 1024} KiB in User/Triforce/ · Tap to replace"
+                        "${status.sizeBytes / 1024} KiB · Tap to replace"
                     } else {
-                        "Tap to import segaboot.gcm into Dolphin User/Triforce/"
+                        "Tap to import segaboot.gcm"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = OpenGpPalette.Dim,

@@ -98,6 +98,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private var openGpPausedState by mutableStateOf(false)
     private var openGpTitleState by mutableStateOf("Mario Kart Arcade GP")
     private var pendingTestMenuPulse = false
+    internal var isRebootingEmulation = false
+        private set
+    private var pendingRebootIntent: Intent? = null
 
     var isActivityRecreated = false
     private var paths: Array<String>? = null
@@ -292,7 +295,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                         DolphinTriforceBridge.registerInputOverride(force = true)
                         DolphinTriforceBridge.ensureTriforceControllerBindings()
                     },
-                    onResetEmulation = { emulationFragment?.resetEmulation() },
+                    onResetEmulation = { resetAndRebootEmulation() },
                     onQuitEmulation = {
                         openGpDialogState = EmulationOverlayDialog.None
                         emulationFragment?.stopEmulation()
@@ -453,8 +456,48 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         }
     }
 
+    internal fun resetAndRebootEmulation() {
+        if (isRebootingEmulation) return
+        val rebootPaths = paths
+        if (rebootPaths.isNullOrEmpty() && !launchSystemMenu) {
+            emulationFragment?.resetEmulation()
+            return
+        }
+        isRebootingEmulation = true
+        pendingRebootIntent = Intent(this, EmulationActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            putExtra(EXTRA_SELECTED_GAMES, rebootPaths)
+            putExtra(EXTRA_RIIVOLUTION, riivolution)
+            putExtra(EXTRA_SYSTEM_MENU, launchSystemMenu)
+            putExtra(EXTRA_USER_PAUSED_EMULATION, false)
+        }
+        hasUserPausedEmulation = false
+        openGpPausedState = false
+        openGpDialogState = EmulationOverlayDialog.None
+
+        if (NativeLibrary.IsUninitialized()) {
+            finishOrReboot()
+        } else {
+            emulationFragment?.stopEmulation()
+        }
+    }
+
+    internal fun finishOrReboot() {
+        val rebootIntent = pendingRebootIntent
+        if (rebootIntent != null) {
+            pendingRebootIntent = null
+            stopIgnoringLaunchRequests()
+            startActivity(rebootIntent)
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        finish()
+    }
+
     override fun onDestroy() {
-        DolphinTriforceBridge.unregisterInputOverride()
+        if (!isRebootingEmulation) {
+            DolphinTriforceBridge.unregisterInputOverride()
+        }
         super.onDestroy()
         settings.close()
     }
@@ -646,7 +689,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             MENU_ACTION_SKYLANDERS -> showSkylanderPortalSettings()
             MENU_ACTION_INFINITY_BASE -> showInfinityBaseSettings()
             MENU_ACTION_EXIT -> emulationFragment!!.stopEmulation()
-            MENU_ACTION_RESET -> emulationFragment!!.resetEmulation()
+            MENU_ACTION_RESET -> resetAndRebootEmulation()
         }
     }
 
