@@ -366,7 +366,7 @@ fun CameraSettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OpenGpSettingToggleRow(
             label = "Bypass NamCam2 camera check",
-            help = "Auto-applies Dolphin's \$Disable CAM patch for GNLE82, GGPE02, and GGPE01 so the game skips CAMERA CHECKING / CAMERA ERROR while keeping Mario Cards active.",
+            help = "",
             checked = settings.bypassCameraCheck,
             onCheckedChange = { v -> onUpdateSettings { it.copy(bypassCameraCheck = v) } }
         )

@@ -292,8 +292,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                         DolphinTriforceBridge.registerInputOverride(force = true)
                         DolphinTriforceBridge.ensureTriforceControllerBindings()
                     },
-                    onQuickSave = { NativeLibrary.SaveState(9) },
-                    onQuickLoad = { NativeLibrary.LoadState(9) },
                     onResetEmulation = { emulationFragment?.resetEmulation() },
                     onQuitEmulation = {
                         openGpDialogState = EmulationOverlayDialog.None

@@ -147,7 +147,6 @@ fun GamesLibraryScreen(
                             )
                         }
                     }
-                    item { LibraryFooterNote() }
                 }
 
                 LazyColumn(
@@ -218,7 +217,6 @@ fun GamesLibraryScreen(
                         )
                     }
                 }
-                item { LibraryFooterNote() }
             }
         }
     }
@@ -359,16 +357,6 @@ private fun DiscInspectionProgressCard() {
             )
         }
     }
-}
-
-@Composable
-private fun LibraryFooterNote() {
-    Text(
-        text = "MametchiGP includes no game files · Supports GGPE02 / GNLE82 & GGPE01 (.iso / .gcm / .chd)",
-        style = MaterialTheme.typography.bodySmall,
-        color = OpenGpPalette.Faint,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-    )
 }
 
 @Composable

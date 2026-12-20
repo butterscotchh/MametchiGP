@@ -225,7 +225,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val name = cardRepo.unusedName(gameId)
             if (createFileImmediately) {
-                cardRepo.dispenseCardFile(gameId, name)
+                cardRepo.dispenseCardFile(gameId, name, overwrite = true)
             }
             settingsRepo.updateSettings { s ->
                 val map = s.heldCards.toMutableMap()
@@ -243,7 +243,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dispenseCardNow(gameId: String, name: String) {
         viewModelScope.launch {
-            if (cardRepo.dispenseCardFile(gameId, name)) {
+            if (cardRepo.dispenseCardFile(gameId, name, overwrite = true)) {
                 refreshCardsAndGhosts(gameId, name)
                 postNotice("Formatted Sanwa CRP-1231LR tracks for \"$name\"", NoticeKind.Info)
             }

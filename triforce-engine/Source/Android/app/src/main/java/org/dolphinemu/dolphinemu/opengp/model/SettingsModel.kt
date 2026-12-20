@@ -164,7 +164,7 @@ data class OpenGpSettings(
     val pauseInMenu: Boolean = true,
     val pauseInBackground: Boolean = true,
     val brakeGoesBack: Boolean = true,
-    val heldCards: Map<String, String> = mapOf("GGPE02" to "Card 1", "GGPE01" to "Card 1"),
+    val heldCards: Map<String, String> = emptyMap(),
     val firstRunHint: Boolean = true,
     // [camera]
     val camera: CameraSource = CameraSource.Off,

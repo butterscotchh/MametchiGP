@@ -2,6 +2,7 @@ package org.dolphinemu.dolphinemu.opengp.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.dolphinemu.dolphinemu.opengp.model.MarioCardInfo
@@ -13,20 +14,45 @@ class CardFolderRepository(private val context: Context) {
     private val trackCount = 3
     private val totalCardBytes = trackSize * trackCount
 
-    private fun rootBase(): File =
+    private fun userRoot(): File =
         if (DirectoryInitialization.areDolphinDirectoriesReady()) {
-            File(DirectoryInitialization.getUserDirectory(), "Triforce")
+            File(DirectoryInitialization.getUserDirectory())
         } else {
-            File(DirectoryInitialization.getUserDirectoryPath(context) ?: context.filesDir, "Triforce")
+            File(DirectoryInitialization.getUserDirectoryPath(context) ?: context.filesDir)
         }
+
+    private fun rootBase(): File = File(userRoot(), "Triforce")
+
+    private fun gcBase(): File = File(userRoot(), "GC")
 
     private fun folderFor(gameId: String): File =
         File(rootBase(), "cards/$gameId").apply { mkdirs() }
+
+    private fun triforceIdsForGame(gameId: String): List<String> = when (gameId.uppercase()) {
+        "GGPE02", "GNLE82" -> listOf("GNLE82", "GGPE02")
+        "GGPE01" -> listOf("GGPE01")
+        else -> listOf(gameId)
+    }
+
+    private fun resolveDisplayName(uri: Uri, fallback: String): String {
+        val queried = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+            }
+        }.getOrNull()
+        return queried?.takeIf { it.isNotBlank() } ?: fallback
+    }
 
     fun validName(name: String): Boolean {
         if (name.isBlank() || name == "." || name == "..") return false
         if (name.endsWith('.') || name.endsWith(' ')) return false
         return name.none { it == '/' || it == '\\' || it.code < 0x20 || it in "<>:\"|?*" }
+    }
+
+    fun cardExists(gameId: String, name: String): Boolean {
+        if (!validName(name)) return false
+        return File(folderFor(gameId), "$name.bin").isFile
     }
 
     suspend fun listCards(gameId: String, heldName: String, inserted: Boolean = false): List<MarioCardInfo> =
@@ -76,18 +102,69 @@ class CardFolderRepository(private val context: Context) {
         "Card $index"
     }
 
-    suspend fun dispenseCardFile(gameId: String, name: String, playerTag: String = "OPENGP"): Boolean =
+    suspend fun dispenseCardFile(
+        gameId: String,
+        name: String,
+        playerTag: String = "OPENGP",
+        overwrite: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!validName(name)) return@withContext false
+        val file = File(folderFor(gameId), "$name.bin")
+        if (file.exists() && !overwrite) return@withContext true
+        val data = ByteArray(totalCardBytes) { 0x20 }
+        val tagBytes = "${gameId}_${playerTag.take(8)}".toByteArray(Charsets.US_ASCII)
+        tagBytes.copyInto(data, destinationOffset = 0, endIndex = minOf(tagBytes.size, trackSize))
+        val t2 = "CRP1231LR_OPEN_GP_CARD".toByteArray(Charsets.US_ASCII)
+        t2.copyInto(data, destinationOffset = trackSize, endIndex = minOf(t2.size, trackSize))
+        val t3 = "COINS:0000_RACES:0001".toByteArray(Charsets.US_ASCII)
+        t3.copyInto(data, destinationOffset = trackSize * 2, endIndex = minOf(t3.size, trackSize))
+        runCatching { file.writeBytes(data) }.isSuccess
+    }
+
+    fun syncActiveCardToDolphinBlocking(gameId: String, heldName: String) {
+        val triforceDir = rootBase().apply { mkdirs() }
+        val gcDir = gcBase()
+        val ids = triforceIdsForGame(gameId)
+        val source = if (heldName.isNotBlank() && validName(heldName)) {
+            File(folderFor(gameId), "$heldName.bin")
+        } else {
+            null
+        }
+        if (source == null || !source.isFile) {
+            ids.forEach { id ->
+                File(triforceDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
+                File(gcDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
+            }
+            return
+        }
+        val bytes = runCatching { source.readBytes() }.getOrNull() ?: return
+        ids.forEach { id ->
+            runCatching {
+                File(triforceDir, "tricard_$id.bin").writeBytes(bytes)
+            }
+            File(gcDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
+        }
+    }
+
+    suspend fun syncActiveCardToDolphin(gameId: String, heldName: String) =
         withContext(Dispatchers.IO) {
-            if (!validName(name)) return@withContext false
-            val file = File(folderFor(gameId), "$name.bin")
-            val data = ByteArray(totalCardBytes) { 0x20 }
-            val tagBytes = "${gameId}_${playerTag.take(8)}".toByteArray(Charsets.US_ASCII)
-            tagBytes.copyInto(data, destinationOffset = 0, endIndex = minOf(tagBytes.size, trackSize))
-            val t2 = "CRP1231LR_OPEN_GP_CARD".toByteArray(Charsets.US_ASCII)
-            t2.copyInto(data, destinationOffset = trackSize, endIndex = minOf(t2.size, trackSize))
-            val t3 = "COINS:0000_RACES:0001".toByteArray(Charsets.US_ASCII)
-            t3.copyInto(data, destinationOffset = trackSize * 2, endIndex = minOf(t3.size, trackSize))
-            runCatching { file.writeBytes(data) }.isSuccess
+            syncActiveCardToDolphinBlocking(gameId, heldName)
+        }
+
+    suspend fun syncCardBackFromDolphin(gameId: String, heldName: String) =
+        withContext(Dispatchers.IO) {
+            if (heldName.isBlank() || !validName(heldName)) return@withContext
+            val target = File(folderFor(gameId), "$heldName.bin")
+            val targetTime = if (target.exists()) target.lastModified() else 0L
+            val triforceDir = rootBase()
+            val newest = triforceIdsForGame(gameId)
+                .map { File(triforceDir, "tricard_$it.bin") }
+                .filter { it.isFile && it.length() > 0L }
+                .maxByOrNull { it.lastModified() }
+                ?: return@withContext
+            if (newest.lastModified() > targetTime) {
+                runCatching { target.writeBytes(newest.readBytes()) }
+            }
         }
 
     suspend fun renameCard(gameId: String, oldName: String, newName: String): Boolean =
@@ -100,12 +177,19 @@ class CardFolderRepository(private val context: Context) {
             src.renameTo(dst)
         }
 
-    suspend fun deleteCard(gameId: String, name: String): Boolean =
-        withContext(Dispatchers.IO) {
-            if (!validName(name)) return@withContext false
-            val file = File(folderFor(gameId), "$name.bin")
-            !file.exists() || file.delete()
+    suspend fun deleteCard(
+        gameId: String,
+        name: String,
+        alsoRemoveDolphinSlot: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!validName(name)) return@withContext false
+        val file = File(folderFor(gameId), "$name.bin")
+        val deleted = !file.exists() || file.delete()
+        if (alsoRemoveDolphinSlot) {
+            syncActiveCardToDolphinBlocking(gameId, "")
         }
+        deleted
+    }
 
     suspend fun importCard(gameId: String, uri: Uri, preferredName: String): Result<String> =
         withContext(Dispatchers.IO) {
@@ -115,13 +199,15 @@ class CardFolderRepository(private val context: Context) {
                 if (bytes.isEmpty() || bytes.size > 4096) {
                     error("Invalid Mario Card file size (${bytes.size} bytes).")
                 }
-                val cleanBase = preferredName.substringBeforeLast('.').ifBlank { unusedName(gameId) }
+                val realDisplayName = resolveDisplayName(uri, preferredName)
+                val cleanBase = realDisplayName.substringBeforeLast('.').trim().ifBlank { unusedName(gameId) }
                 val finalName = if (validName(cleanBase) && !File(folderFor(gameId), "$cleanBase.bin").exists()) {
                     cleanBase
                 } else {
                     unusedName(gameId)
                 }
                 File(folderFor(gameId), "$finalName.bin").writeBytes(bytes)
+                syncActiveCardToDolphinBlocking(gameId, finalName)
                 finalName
             }
         }

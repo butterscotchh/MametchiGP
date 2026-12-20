@@ -139,7 +139,7 @@ class SettingsRepository(private val context: Context) {
         return try {
             val obj = JSONObject(raw)
             val cardsObj = obj.optJSONObject("heldCards")
-            val heldCards = mutableMapOf("GGPE02" to "Card 1", "GGPE01" to "Card 1")
+            val heldCards = mutableMapOf<String, String>()
             if (cardsObj != null) {
                 cardsObj.keys().forEach { key ->
                     heldCards[key] = cardsObj.optString(key, "")

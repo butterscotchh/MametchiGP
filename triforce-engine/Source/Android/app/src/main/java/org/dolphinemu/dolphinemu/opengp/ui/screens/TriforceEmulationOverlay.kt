@@ -98,9 +98,10 @@ private const val PRESSED_ALPHA_BOOST = 0.94f
 private object OverlayBtnId {
     const val COIN = "coin"
     const val START = "start"
+    const val TIME_ATTACK = "time_attack"
     const val LEFT = "left"
     const val RIGHT = "right"
-    const val BACK = "back"
+    const val JUMP = "jump"
     const val ITEM = "item"
     const val BRAKE = "brake"
     const val GAS = "gas"
@@ -108,9 +109,10 @@ private object OverlayBtnId {
     fun displayName(id: String): String = when (id) {
         COIN -> "COIN"
         START -> "START"
+        TIME_ATTACK -> "TIME ATK"
         LEFT -> "LEFT"
         RIGHT -> "RIGHT"
-        BACK -> "BACK"
+        JUMP -> "JUMP"
         ITEM -> "ITEM"
         BRAKE -> "BRAKE"
         GAS -> "GAS"
@@ -128,8 +130,6 @@ fun TriforceEmulationOverlay(
     onSetPaused: (Boolean) -> Unit,
     onToggleFpsOverlay: () -> Unit,
     onToggleDolphinOverlay: (Boolean) -> Unit,
-    onQuickSave: () -> Unit,
-    onQuickLoad: () -> Unit,
     onResetEmulation: () -> Unit,
     onQuitEmulation: () -> Unit,
     onUpdateSettings: ((OpenGpSettings) -> OpenGpSettings) -> Unit,
@@ -156,8 +156,9 @@ fun TriforceEmulationOverlay(
     var steerRightPressed by remember { mutableStateOf(false) }
     var gasPressed by remember { mutableStateOf(false) }
     var brakePressed by remember { mutableStateOf(false) }
+    var jumpPressed by remember { mutableStateOf(false) }
     var itemPressed by remember { mutableStateOf(false) }
-    var cancelPressed by remember { mutableStateOf(false) }
+    var timeAttackToggled by remember { mutableStateOf(false) }
     var startPressed by remember { mutableStateOf(false) }
     var coinPressed by remember { mutableStateOf(false) }
 
@@ -184,13 +185,15 @@ fun TriforceEmulationOverlay(
         right: Boolean = steerRightPressed,
         gas: Boolean = gasPressed,
         brake: Boolean = brakePressed,
+        jump: Boolean = jumpPressed,
         tilt: Float = tiltSteer
     ) {
         val steer = ((if (right) 1f else 0f) - (if (left) 1f else 0f) + tilt).coerceIn(-1f, 1f)
+        val effectiveBrake = if (brake || jump) 1f else 0f
         DolphinTriforceBridge.sendAnalogState(
             steer = steer,
             gas = if (gas) 1f else 0f,
-            brake = if (brake) 1f else 0f
+            brake = effectiveBrake
         )
     }
 
@@ -229,14 +232,16 @@ fun TriforceEmulationOverlay(
             steerRightPressed = false
             gasPressed = false
             brakePressed = false
+            jumpPressed = false
             itemPressed = false
-            cancelPressed = false
+            timeAttackToggled = false
             startPressed = false
             coinPressed = false
             DolphinTriforceBridge.sendAnalogState(0f, 0f, 0f)
             listOf(
                 CabinetControl.SteerLeft,
                 CabinetControl.SteerRight,
+                CabinetControl.Brake,
                 CabinetControl.Item,
                 CabinetControl.Cancel,
                 CabinetControl.Start,
@@ -313,8 +318,15 @@ fun TriforceEmulationOverlay(
     val itemAction = remember(state.controls.forceFeedbackPercent) {
         bindMomentaryButton(CabinetControl.Item) { itemPressed = it }.first
     }
-    val cancelAction = remember(state.controls.forceFeedbackPercent) {
-        bindMomentaryButton(CabinetControl.Cancel) { cancelPressed = it }.first
+    val toggleTimeAttack: () -> Unit = {
+        val next = !timeAttackToggled
+        timeAttackToggled = next
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Cancel, next)
+        DolphinTriforceBridge.triggerHapticPulse(
+            context = context,
+            forceFeedbackPercent = state.controls.forceFeedbackPercent,
+            strong = next
+        )
     }
 
     val steerLeftAction: (Boolean) -> Unit = { down ->
@@ -329,8 +341,21 @@ fun TriforceEmulationOverlay(
     }
     val brakeAction: (Boolean) -> Unit = { down ->
         brakePressed = down
-        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down)
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || jumpPressed)
         pushAnalogNow(brake = down)
+    }
+    // Mario Kart Arcade GP 2 hops/drifts via Brake (L) tap while holding Gas (R)
+    val jumpAction: (Boolean) -> Unit = { down ->
+        jumpPressed = down
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || brakePressed)
+        pushAnalogNow(jump = down)
+        if (down) {
+            DolphinTriforceBridge.triggerHapticPulse(
+                context = context,
+                forceFeedbackPercent = state.controls.forceFeedbackPercent,
+                strong = false
+            )
+        }
     }
     val gasAction: (Boolean) -> Unit = { down ->
         gasPressed = down
@@ -408,7 +433,7 @@ fun TriforceEmulationOverlay(
                 .fillMaxSize()
                 .safeDrawingPadding()
         ) {
-        // Top Floating Header (title badge left + icons right; NEVER covers game area with a solid bar)
+        // Top Floating Header (icons pinned right; no game ID pill on top-left)
         if (!isEditingLayout) {
             Row(
                 modifier = Modifier
@@ -416,26 +441,8 @@ fun TriforceEmulationOverlay(
                     .align(Alignment.TopCenter)
                     .padding(horizontal = edgePad, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.End
             ) {
-                Surface(
-                    color = OpenGpPalette.HudDark.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, OpenGpPalette.HudLine),
-                    modifier = Modifier
-                        .graphicsLayer { alpha = idleAlpha }
-                        .widthIn(max = if (isLandscape) 130.dp else 170.dp)
-                ) {
-                    Text(
-                        text = gameTitle.ifBlank { state.selectedGame.id },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = OpenGpPalette.HudInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingIconButton(
                         icon = Icons.Rounded.Gamepad,
@@ -486,7 +493,7 @@ fun TriforceEmulationOverlay(
 
         // 100% Independently Floating & Draggable Arcade Controls on the Top Layer
         if ((showTouchDeck || isEditingLayout) && activeDialog == EmulationOverlayDialog.None) {
-            // Top Utility Controls: COIN, START
+            // Top Utility Controls: COIN, START, TIME ATK (toggle)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -523,6 +530,21 @@ fun TriforceEmulationOverlay(
                     onDrag = { dx, dy -> onDragButton(OverlayBtnId.START, dx, dy) },
                     onPressChange = startAction,
                     testTag = "cabinet_start_button"
+                )
+                FloatingTogglePill(
+                    id = OverlayBtnId.TIME_ATTACK,
+                    label = "TIME ATK",
+                    toggled = timeAttackToggled,
+                    accent = OpenGpPalette.HudMarquee,
+                    idleAlpha = idleAlpha,
+                    scale = scaleFor(OverlayBtnId.TIME_ATTACK),
+                    offset = placementOffset(OverlayBtnId.TIME_ATTACK),
+                    isEditing = isEditingLayout,
+                    isSelected = selectedEditId == OverlayBtnId.TIME_ATTACK,
+                    onSelect = { selectedEditId = OverlayBtnId.TIME_ATTACK },
+                    onDrag = { dx, dy -> onDragButton(OverlayBtnId.TIME_ATTACK, dx, dy) },
+                    onToggle = toggleTimeAttack,
+                    testTag = "cabinet_time_attack_button"
                 )
             }
 
@@ -571,7 +593,7 @@ fun TriforceEmulationOverlay(
                 )
             }
 
-            // Bottom-Right: BACK & ITEM above BRK & GAS
+            // Bottom-Right: JUMP & ITEM above BRK & GAS
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -584,19 +606,19 @@ fun TriforceEmulationOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FloatingUtilityPill(
-                        id = OverlayBtnId.BACK,
-                        label = "BACK",
-                        pressed = cancelPressed,
-                        accent = OpenGpPalette.HudDim,
+                        id = OverlayBtnId.JUMP,
+                        label = "JUMP",
+                        pressed = jumpPressed,
+                        accent = OpenGpPalette.HudMarquee,
                         idleAlpha = idleAlpha,
-                        scale = scaleFor(OverlayBtnId.BACK),
-                        offset = placementOffset(OverlayBtnId.BACK),
+                        scale = scaleFor(OverlayBtnId.JUMP),
+                        offset = placementOffset(OverlayBtnId.JUMP),
                         isEditing = isEditingLayout,
-                        isSelected = selectedEditId == OverlayBtnId.BACK,
-                        onSelect = { selectedEditId = OverlayBtnId.BACK },
-                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.BACK, dx, dy) },
-                        onPressChange = cancelAction,
-                        testTag = "cabinet_cancel_button"
+                        isSelected = selectedEditId == OverlayBtnId.JUMP,
+                        onSelect = { selectedEditId = OverlayBtnId.JUMP },
+                        onDrag = { dx, dy -> onDragButton(OverlayBtnId.JUMP, dx, dy) },
+                        onPressChange = jumpAction,
+                        testTag = "cabinet_jump_button"
                     )
                     FloatingUtilityPill(
                         id = OverlayBtnId.ITEM,
@@ -919,34 +941,6 @@ fun TriforceEmulationOverlay(
                                 }
                             }
                         )
-                        Text(
-                            text = "Test Menu tip: Tap Trigger Test Switch (F2) above, or use X (Service) / Y (Test) in Dolphin overlay. Camera bypass is in Settings.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OpenGpPalette.Dim
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OpenGpPillButton(
-                                label = "Quick Save",
-                                onClick = {
-                                    onQuickSave()
-                                    onSetPaused(false)
-                                    onSetActiveDialog(EmulationOverlayDialog.None)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            OpenGpPillButton(
-                                label = "Quick Load",
-                                onClick = {
-                                    onQuickLoad()
-                                    onSetPaused(false)
-                                    onSetActiveDialog(EmulationOverlayDialog.None)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1272,6 +1266,95 @@ private fun FloatingHoldPad(
                 style = MaterialTheme.typography.labelSmall,
                 color = if (pressed) OpenGpPalette.HudDark.copy(alpha = 0.85f) else OpenGpPalette.HudDim
             )
+        }
+    }
+}
+
+@Composable
+private fun FloatingTogglePill(
+    id: String,
+    label: String,
+    toggled: Boolean,
+    accent: Color,
+    idleAlpha: Float,
+    scale: Float,
+    offset: IntOffset,
+    isEditing: Boolean,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onToggle: () -> Unit,
+    testTag: String
+) {
+    val currentOnToggle by rememberUpdatedState(onToggle)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+
+    val touchModifier = if (isEditing) {
+        Modifier.pointerInput(id, true) {
+            detectDragGestures(
+                onDragStart = { currentOnSelect() },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount.x, dragAmount.y)
+                }
+            )
+        }
+    } else {
+        Modifier.pointerInput(id, false) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                val up = waitForUpOrCancellation()
+                if (up != null) {
+                    currentOnToggle()
+                }
+            }
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .offset { offset }
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .graphicsLayer { alpha = if (toggled || isSelected) PRESSED_ALPHA_BOOST else idleAlpha }
+            .then(touchModifier)
+            .testTag(testTag)
+    ) {
+        Surface(
+            color = if (toggled) accent else OpenGpPalette.HudDark.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(
+                width = when {
+                    isSelected -> 2.5.dp
+                    toggled -> 1.5.dp
+                    else -> 1.dp
+                },
+                color = when {
+                    isSelected -> OpenGpPalette.HudMarquee
+                    toggled -> OpenGpPalette.HudInk
+                    else -> accent
+                }
+            ),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = if (toggled) "$label ON" else label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (toggled) OpenGpPalette.HudDark else OpenGpPalette.HudInk
+                )
+            }
         }
     }
 }

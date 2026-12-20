@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
 import org.dolphinemu.dolphinemu.opengp.data.CardFolderRepository
@@ -294,11 +295,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val held = snapshot.settings.heldCards[gameId].orEmpty()
-        if (held.isNotBlank()) {
-            viewModelScope.launch {
-                cardRepo.dispenseCardFile(gameId, held)
-            }
-        }
+        cardRepo.syncActiveCardToDolphinBlocking(gameId, held)
         DolphinTriforceBridge.launchGame(
             activity = activity,
             gamePathOrUri = image.uriString,
@@ -316,6 +313,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                 map[gameId] = cardName
                 s.copy(heldCards = map)
             }
+            cardRepo.syncActiveCardToDolphin(gameId, cardName)
             refreshCardsAndGhosts(gameId, cardName)
         }
     }
@@ -324,7 +322,10 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val name = cardRepo.unusedName(gameId)
             if (createFileImmediately) {
-                cardRepo.dispenseCardFile(gameId, name)
+                cardRepo.dispenseCardFile(gameId, name, overwrite = true)
+                cardRepo.syncActiveCardToDolphin(gameId, name)
+            } else {
+                cardRepo.syncActiveCardToDolphin(gameId, "")
             }
             settingsRepo.updateSettings { s ->
                 val map = s.heldCards.toMutableMap()
@@ -342,7 +343,10 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dispenseCardNow(gameId: String, name: String) {
         viewModelScope.launch {
-            if (cardRepo.dispenseCardFile(gameId, name)) {
+            if (cardRepo.dispenseCardFile(gameId, name, overwrite = true)) {
+                if (uiState.value.settings.heldCards[gameId] == name) {
+                    cardRepo.syncActiveCardToDolphin(gameId, name)
+                }
                 refreshCardsAndGhosts(gameId, name)
                 postNotice("Formatted Sanwa CRP-1231LR tracks for \"$name\"", NoticeKind.Info)
             }
@@ -359,6 +363,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                         map[gameId] = newName
                         s.copy(heldCards = map)
                     }
+                    cardRepo.syncActiveCardToDolphin(gameId, newName)
                 }
                 refreshCardsAndGhosts(gameId, if (held == oldName) newName else held.orEmpty())
                 postNotice("Renamed card to \"$newName\"", NoticeKind.Info)
@@ -370,16 +375,17 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteCard(gameId: String, name: String) {
         viewModelScope.launch {
-            cardRepo.deleteCard(gameId, name)
             val held = uiState.value.settings.heldCards[gameId]
-            if (held == name) {
+            val wasHeld = held == name
+            cardRepo.deleteCard(gameId, name, alsoRemoveDolphinSlot = wasHeld)
+            if (wasHeld) {
                 settingsRepo.updateSettings { s ->
                     val map = s.heldCards.toMutableMap()
                     map[gameId] = ""
                     s.copy(heldCards = map)
                 }
             }
-            refreshCardsAndGhosts(gameId, if (held == name) "" else held.orEmpty())
+            refreshCardsAndGhosts(gameId, if (wasHeld) "" else held.orEmpty())
             postNotice("Deleted \"$name\"", NoticeKind.Info)
         }
     }
@@ -445,6 +451,9 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshCardsAndGhosts(gameId: String, heldName: String) {
         viewModelScope.launch {
+            if (NativeLibrary.IsUninitialized()) {
+                cardRepo.syncCardBackFromDolphin(gameId, heldName)
+            }
             cardsFlow.value = cardRepo.listCards(gameId, heldName, inserted = false)
             ghostsFlow.value = ghostRepo.listGhosts(gameId)
         }
