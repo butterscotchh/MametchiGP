@@ -115,7 +115,6 @@ data class ControlsConfig(
                 CabinetControl.Start to listOf("Start Button"),
                 CabinetControl.Coin to listOf("Coin Button"),
                 CabinetControl.Service to listOf("Service (F1)"),
-                CabinetControl.Test to listOf("Test (F2)"),
                 CabinetControl.Pause to listOf("Pause / Menu"),
                 CabinetControl.ProfileOverlay to listOf("FPS Overlay")
             ),
@@ -142,7 +141,6 @@ data class ControlsConfig(
                 CabinetControl.Start to listOf("Enter", "1"),
                 CabinetControl.Coin to listOf("5", "C"),
                 CabinetControl.Service to listOf("F1"),
-                CabinetControl.Test to listOf("F2"),
                 CabinetControl.Pause to listOf("P"),
                 CabinetControl.ProfileOverlay to listOf("F7")
             )
@@ -175,7 +173,7 @@ data class OpenGpSettings(
     // [time_attack]
     val ghost: GhostChoice = GhostChoice.Staff,
     // [link]
-    val cabinet: Int = 0, // 0 = Test menu, 1..4
+    val cabinet: Int = 0, // 0 = Auto, 1..4
     val lan: Boolean = false,
     val linkPort: Int = 28500
 )

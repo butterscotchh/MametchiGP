@@ -210,6 +210,14 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         }
     }
 
+    fun setInputOverlayVisible(visible: Boolean) {
+        val showNativeOverlay = visible && BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean
+        inputOverlay?.visibility = if (showNativeOverlay) View.VISIBLE else View.GONE
+        if (showNativeOverlay) {
+            inputOverlay?.refreshControls()
+        }
+    }
+
     fun refreshOverlayPointer() = inputOverlay?.refreshOverlayPointer()
 
     fun resetInputOverlay() = inputOverlay?.resetButtonPlacement()

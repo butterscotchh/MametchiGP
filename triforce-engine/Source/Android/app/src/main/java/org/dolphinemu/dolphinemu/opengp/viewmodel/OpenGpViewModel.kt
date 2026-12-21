@@ -304,8 +304,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     fun launchInDolphin(
         activity: FragmentActivity,
-        gameId: String,
-        testMenuMode: Boolean = false
+        gameId: String
     ) {
         selectedGameId.value = gameId
         val snapshot = uiState.value
@@ -324,8 +323,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             gamePathOrUri = image.uriString,
             settings = snapshot.settings,
             controls = snapshot.controls,
-            showFpsOverlay = snapshot.showFpsOverlay,
-            testMenuMode = testMenuMode
+            showFpsOverlay = snapshot.showFpsOverlay
         )
     }
 

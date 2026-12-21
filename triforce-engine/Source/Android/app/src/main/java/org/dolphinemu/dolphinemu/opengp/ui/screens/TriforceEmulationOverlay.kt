@@ -137,6 +137,7 @@ fun TriforceEmulationOverlay(
     onSetPaused: (Boolean) -> Unit,
     onToggleFpsOverlay: () -> Unit,
     onToggleDolphinOverlay: (Boolean) -> Unit,
+    onSetDolphinOverlayVisible: (Boolean) -> Unit,
     onResetEmulation: () -> Unit,
     onQuitEmulation: () -> Unit,
     onUpdateSettings: ((OpenGpSettings) -> OpenGpSettings) -> Unit,
@@ -183,6 +184,14 @@ fun TriforceEmulationOverlay(
     LaunchedEffect(activeDialog, isEditingLayout, state.controls.useDolphinOverlay) {
         if (activeDialog == EmulationOverlayDialog.None && !isEditingLayout) {
             DolphinTriforceBridge.registerInputOverride(force = true)
+        }
+    }
+
+    // Keep temporary Hide/Show HUD in sync with Dolphin's built-in overlay without changing control mode
+    LaunchedEffect(showTouchDeck, state.controls.useDolphinOverlay, activeDialog, isEditingLayout) {
+        if (state.controls.useDolphinOverlay) {
+            val shouldShow = showTouchDeck && !isEditingLayout && activeDialog == EmulationOverlayDialog.None
+            onSetDolphinOverlayVisible(shouldShow)
         }
     }
 
@@ -351,6 +360,8 @@ fun TriforceEmulationOverlay(
     val brakeAction: (Boolean) -> Unit = { down ->
         brakePressed = down
         DolphinTriforceBridge.setDigitalButton(CabinetControl.Brake, down || jumpPulseActive)
+        // Match OpenGP PC behavior: Brake also sends Cancel/Back (B) for character/cup menus
+        DolphinTriforceBridge.setDigitalButton(CabinetControl.Cancel, down || timeAttackToggled)
         pushAnalogNow(brake = down)
     }
     // Mario Kart Arcade GP 2 hops/drifts (+ drift shield) on a crisp Brake (L) tap pulse while driving.
@@ -475,22 +486,15 @@ fun TriforceEmulationOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingIconButton(
                         icon = Icons.Rounded.Gamepad,
-                        contentDescription = if (state.controls.useDolphinOverlay) {
-                            "Switch to MametchiGP floating buttons"
-                        } else if (showTouchDeck) {
-                            "Hide touch controls"
-                        } else {
-                            "Show touch controls"
-                        },
-                        active = showTouchDeck || state.controls.useDolphinOverlay,
+                        contentDescription = if (showTouchDeck) "Hide controls" else "Show controls",
+                        active = showTouchDeck,
                         idleAlpha = idleAlpha,
                         testTag = "runtime_toggle_deck_button",
                         onClick = {
+                            val next = !showTouchDeck
+                            showTouchDeck = next
                             if (state.controls.useDolphinOverlay) {
-                                onToggleDolphinOverlay(false)
-                                showTouchDeck = true
-                            } else {
-                                showTouchDeck = !showTouchDeck
+                                onSetDolphinOverlayVisible(next)
                             }
                         }
                     )
@@ -504,7 +508,7 @@ fun TriforceEmulationOverlay(
                     )
                     FloatingIconButton(
                         icon = Icons.Rounded.Menu,
-                        contentDescription = "Open MametchiGP pause menu",
+                        contentDescription = "Open pause menu",
                         active = activeDialog != EmulationOverlayDialog.None,
                         idleAlpha = idleAlpha,
                         testTag = "runtime_menu_button",
@@ -872,21 +876,6 @@ fun TriforceEmulationOverlay(
             }
         }
 
-        if (isPaused && !isEditingLayout && activeDialog == EmulationOverlayDialog.None) {
-            Surface(
-                color = OpenGpPalette.Navy.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, OpenGpPalette.Cream),
-                modifier = Modifier.align(Alignment.Center)
-            ) {
-                Text(
-                    text = "PAUSED",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OpenGpPalette.InkOnNavy,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
-                )
-            }
-        }
         } // end safeDrawingPadding HUD/controls Box
 
         // Pause Card Modal (Full-bleed backdrop covers display cutouts cleanly)
@@ -963,24 +952,10 @@ fun TriforceEmulationOverlay(
                             }
                         )
                         OpenGpBigButton(
-                            label = "MametchiGP Settings",
+                            label = "Settings",
                             kind = ButtonKind.Quiet,
                             testTag = "in_game_settings_button",
                             onClick = { onSetActiveDialog(EmulationOverlayDialog.Settings) }
-                        )
-                        OpenGpBigButton(
-                            label = "Test Menu (F2)",
-                            kind = ButtonKind.Quiet,
-                            onClick = {
-                                onSetPaused(false)
-                                onSetActiveDialog(EmulationOverlayDialog.None)
-                                scope.launch {
-                                    DolphinTriforceBridge.registerInputOverride(force = true)
-                                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, true)
-                                    delay(260L)
-                                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, false)
-                                }
-                            }
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),

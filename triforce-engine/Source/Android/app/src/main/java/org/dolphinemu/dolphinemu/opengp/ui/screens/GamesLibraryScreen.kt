@@ -80,7 +80,7 @@ fun GamesLibraryScreen(
     onRemoveDiscImage: (String) -> Unit,
     onDismissInspection: () -> Unit,
     onImportSegaboot: (Uri) -> Unit,
-    onPlayGame: (String, Boolean) -> Unit,
+    onPlayGame: (String) -> Unit,
     onNavigateToCards: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -95,19 +95,19 @@ fun GamesLibraryScreen(
         if (uri != null) onImportSegaboot(uri)
     }
 
-    var pendingLaunchTestMenu by remember { mutableStateOf<Boolean?>(null) }
+    var pendingLaunchWithoutBios by remember { mutableStateOf(false) }
     var showGameGuideDialog by remember { mutableStateOf(false) }
 
     val selectedGame = state.selectedGame
     val registered = state.registeredImages[selectedGame.id]
 
-    val handlePlayRequest: (Boolean) -> Unit = { testMenu ->
+    val handlePlayRequest: () -> Unit = {
         if (registered?.verified != true) {
             filePicker.launch(arrayOf("*/*"))
         } else if (!state.segabootStatus.installed) {
-            pendingLaunchTestMenu = testMenu
+            pendingLaunchWithoutBios = true
         } else {
-            onPlayGame(selectedGame.id, testMenu)
+            onPlayGame(selectedGame.id)
         }
     }
 
@@ -174,8 +174,7 @@ fun GamesLibraryScreen(
                             game = selectedGame,
                             registered = registered,
                             heldCard = state.heldCardName,
-                            onPlay = { handlePlayRequest(false) },
-                            onTestMenu = { handlePlayRequest(true) },
+                            onPlay = handlePlayRequest,
                             onAddDisc = { filePicker.launch(arrayOf("*/*")) },
                             onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
                             onOpenCards = onNavigateToCards,
@@ -221,8 +220,7 @@ fun GamesLibraryScreen(
                         game = selectedGame,
                         registered = registered,
                         heldCard = state.heldCardName,
-                        onPlay = { handlePlayRequest(false) },
-                        onTestMenu = { handlePlayRequest(true) },
+                        onPlay = handlePlayRequest,
                         onAddDisc = { filePicker.launch(arrayOf("*/*")) },
                         onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
                         onOpenCards = onNavigateToCards
@@ -251,9 +249,9 @@ fun GamesLibraryScreen(
         }
     }
 
-    pendingLaunchTestMenu?.let { testMenu ->
+    if (pendingLaunchWithoutBios) {
         AlertDialog(
-            onDismissRequest = { pendingLaunchTestMenu = null },
+            onDismissRequest = { pendingLaunchWithoutBios = false },
             containerColor = OpenGpPalette.CreamCard,
             title = { Text("Triforce BIOS Missing", color = OpenGpPalette.Navy) },
             text = {
@@ -264,7 +262,7 @@ fun GamesLibraryScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingLaunchTestMenu = null
+                    pendingLaunchWithoutBios = false
                     segabootPicker.launch(arrayOf("*/*"))
                 }) {
                     Text("Import segaboot.gcm", color = OpenGpPalette.Navy, fontWeight = FontWeight.Bold)
@@ -272,8 +270,8 @@ fun GamesLibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    pendingLaunchTestMenu = null
-                    onPlayGame(selectedGame.id, testMenu)
+                    pendingLaunchWithoutBios = false
+                    onPlayGame(selectedGame.id)
                 }) {
                     Text("Launch Anyway", color = OpenGpPalette.Ink)
                 }
@@ -600,7 +598,6 @@ private fun SelectedGameCard(
     registered: RegisteredGameImage?,
     heldCard: String,
     onPlay: () -> Unit,
-    onTestMenu: () -> Unit,
     onAddDisc: () -> Unit,
     onRemoveDisc: () -> Unit,
     onOpenCards: () -> Unit,
@@ -744,7 +741,7 @@ private fun SelectedGameCard(
             }
 
             OpenGpBigButton(
-                label = if (isVerified) "Play ${game.shortTitle}" else "Verify ISO / CHD to Play",
+                label = if (isVerified) "Play" else "Verify ISO / CHD to Play",
                 kind = ButtonKind.Primary,
                 testTag = "play_game_button",
                 onClick = onPlay
@@ -760,13 +757,6 @@ private fun SelectedGameCard(
                     kind = ButtonKind.Quiet,
                     testTag = "verify_disc_button",
                     onClick = onAddDisc
-                )
-                OpenGpPillButton(
-                    label = "Test Menu",
-                    kind = ButtonKind.Quiet,
-                    enabled = isVerified,
-                    testTag = "launch_test_menu_button",
-                    onClick = onTestMenu
                 )
                 if (registered != null) {
                     IconButton(

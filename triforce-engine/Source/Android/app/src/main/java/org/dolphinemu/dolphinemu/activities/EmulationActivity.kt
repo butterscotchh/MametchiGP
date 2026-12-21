@@ -99,7 +99,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private var openGpDialogState by mutableStateOf(EmulationOverlayDialog.None)
     private var openGpPausedState by mutableStateOf(false)
     private var openGpTitleState by mutableStateOf("Mario Kart Arcade GP")
-    private var pendingTestMenuPulse = false
     internal var isRebootingEmulation = false
         private set
 
@@ -228,7 +227,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             launchSystemMenu = intent.getBooleanExtra(EXTRA_SYSTEM_MENU, false)
             hasUserPausedEmulation =
                 intent.getBooleanExtra(EXTRA_USER_PAUSED_EMULATION, false)
-            pendingTestMenuPulse = intent.getBooleanExtra(DolphinTriforceBridge.EXTRA_OPENGP_TEST_MENU, false)
             menuToastShown = false
             isActivityRecreated = false
         } else {
@@ -299,8 +297,13 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                         DolphinTriforceBridge.registerInputOverride(force = true)
                         DolphinTriforceBridge.ensureTriforceControllerBindings()
                     },
+                    onSetDolphinOverlayVisible = { visible ->
+                        emulationFragment?.setInputOverlayVisible(visible)
+                    },
                     onResetEmulation = { resetAndRebootEmulation() },
                     onQuitEmulation = {
+                        hasUserPausedEmulation = false
+                        openGpPausedState = false
                         openGpDialogState = EmulationOverlayDialog.None
                         emulationFragment?.stopEmulation()
                     },
@@ -450,16 +453,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             DolphinTriforceBridge.registerInputOverride(force = true)
             DolphinTriforceBridge.ensureTriforceControllerBindings()
             updateDisplaySettings()
-
-            if (pendingTestMenuPulse) {
-                pendingTestMenuPulse = false
-                lifecycleScope.launch {
-                    delay(600L)
-                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, true)
-                    delay(280L)
-                    DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, false)
-                }
-            }
         } catch (_: IllegalStateException) {
             // Most likely the core delivered an onTitleChanged while emulation was shutting down.
             // Let's just ignore it, since we're about to shut down anyway.

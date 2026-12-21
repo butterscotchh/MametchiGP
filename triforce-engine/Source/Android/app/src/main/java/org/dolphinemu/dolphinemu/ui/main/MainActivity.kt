@@ -437,8 +437,8 @@ private fun OpenGpLauncherShell(
                                 onRemoveDiscImage = viewModel::removeRegisteredImage,
                                 onDismissInspection = viewModel::dismissLastInspection,
                                 onImportSegaboot = viewModel::importSegaboot,
-                                onPlayGame = { gameId, testMenu ->
-                                    viewModel.launchInDolphin(activity, gameId, testMenu)
+                                onPlayGame = { gameId ->
+                                    viewModel.launchInDolphin(activity, gameId)
                                 },
                                 onNavigateToCards = { navigateTo(ROUTE_CARDS) }
                             )

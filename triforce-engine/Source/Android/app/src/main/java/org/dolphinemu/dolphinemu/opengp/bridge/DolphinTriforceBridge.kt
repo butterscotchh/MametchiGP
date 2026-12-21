@@ -43,7 +43,6 @@ import java.io.File
 object DolphinTriforceBridge {
     const val SERIAL_PORT_AM_BASEBOARD = 6
     const val SI_DEVICE_TRIFORCE_BASEBOARD = 11
-    const val EXTRA_OPENGP_TEST_MENU = "OpenGpTestMenu"
 
     private const val CAMERA_BYPASS_PATCH_NAME = "\$Disable CAM"
     private val CAMERA_BYPASS_PATCHES = linkedMapOf(
@@ -639,8 +638,7 @@ object DolphinTriforceBridge {
         gamePathOrUri: String,
         settings: OpenGpSettings,
         controls: ControlsConfig,
-        showFpsOverlay: Boolean,
-        testMenuMode: Boolean = false
+        showFpsOverlay: Boolean
     ) {
         applySettingsToDolphin(settings, controls, showFpsOverlay)
         ensureTriforceControllerBindings()
@@ -648,7 +646,6 @@ object DolphinTriforceBridge {
         val intent = Intent(activity, EmulationActivity::class.java).apply {
             putExtra(EmulationActivity.EXTRA_SELECTED_GAMES, arrayOf(gamePathOrUri))
             putExtra(EmulationActivity.EXTRA_RIIVOLUTION, false)
-            putExtra(EXTRA_OPENGP_TEST_MENU, testMenuMode)
         }
         activity.startActivity(intent)
     }
