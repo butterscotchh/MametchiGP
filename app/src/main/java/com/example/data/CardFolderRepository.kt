@@ -140,15 +140,23 @@ class CardFolderRepository(private val context: Context) {
             }
         }
 
-    suspend fun exportCard(gameId: String, name: String, destinationUri: Uri): Result<Unit> =
+    suspend fun exportCard(gameId: String, name: String, destinationUri: Uri): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (!validName(name)) error("Invalid card name \"$name\".")
                 val file = File(folderFor(gameId), "$name.bin")
-                if (!file.exists()) error("Card \"$name\" has not been written yet.")
+                if (!file.exists()) error("Card \"$name\" has not been saved yet.")
                 val bytes = file.readBytes()
-                context.contentResolver.openOutputStream(destinationUri)?.use { out ->
+                if (bytes.isEmpty()) error("Card \"$name\" is empty.")
+                val stream = runCatching {
+                    context.contentResolver.openOutputStream(destinationUri, "wt")
+                }.getOrNull() ?: context.contentResolver.openOutputStream(destinationUri)
+                    ?: error("Could not open export destination.")
+                stream.use { out ->
                     out.write(bytes)
-                } ?: error("Could not open export destination.")
+                    out.flush()
+                }
+                bytes.size
             }
         }
 

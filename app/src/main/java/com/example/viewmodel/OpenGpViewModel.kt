@@ -6,17 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CardFolderRepository
 import com.example.data.DiscVerifier
-import com.example.data.GhostRepository
-import com.example.data.LanLinkManager
 import com.example.data.SettingsRepository
 import com.example.model.ArcadeGameDef
-import com.example.model.CabinetControl
 import com.example.model.ControlsConfig
-import com.example.model.DeviceKind
 import com.example.model.DiscInspectionResult
 import com.example.model.GameCatalog
-import com.example.model.GhostRunInfo
-import com.example.model.LinkStatus
 import com.example.model.MarioCardInfo
 import com.example.model.NoticeKind
 import com.example.model.NoticeMessage
@@ -38,8 +32,6 @@ data class OpenGpUiState(
     val lastInspection: DiscInspectionResult? = null,
     val isInspectingDisc: Boolean = false,
     val cards: List<MarioCardInfo> = emptyList(),
-    val ghosts: List<GhostRunInfo> = emptyList(),
-    val linkStatus: LinkStatus = LinkStatus(),
     val notices: List<NoticeMessage> = emptyList()
 ) {
     val selectedGame: ArcadeGameDef get() = GameCatalog.gameById(selectedGameId)
@@ -50,14 +42,11 @@ data class OpenGpUiState(
 class OpenGpViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository(application)
     private val cardRepo = CardFolderRepository(application)
-    private val ghostRepo = GhostRepository(application)
-    private val linkManager = LanLinkManager()
 
     private val selectedGameId = MutableStateFlow("GGPE02")
     private val lastInspection = MutableStateFlow<DiscInspectionResult?>(null)
     private val isInspectingDisc = MutableStateFlow(false)
     private val cardsFlow = MutableStateFlow<List<MarioCardInfo>>(emptyList())
-    private val ghostsFlow = MutableStateFlow<List<GhostRunInfo>>(emptyList())
     private val notices = MutableStateFlow<List<NoticeMessage>>(emptyList())
     private var noticeSeq = 1L
 
@@ -73,18 +62,16 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     private val dynamicFlow = combine(
         isInspectingDisc,
-        cardsFlow,
-        ghostsFlow
-    ) { inspecting, cards, ghosts ->
-        DynamicData(inspecting, cards, ghosts)
+        cardsFlow
+    ) { inspecting, cards ->
+        DynamicData(inspecting, cards)
     }
 
     val uiState: StateFlow<OpenGpUiState> = combine(
         baseDataFlow,
         dynamicFlow,
-        linkManager.status,
         notices
-    ) { base, dyn, link, noticeList ->
+    ) { base, dyn, noticeList ->
         OpenGpUiState(
             selectedGameId = base.gameId,
             settings = base.settings,
@@ -93,8 +80,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             lastInspection = base.inspection,
             isInspectingDisc = dyn.inspecting,
             cards = dyn.cards,
-            ghosts = dyn.ghosts,
-            linkStatus = link,
             notices = noticeList
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OpenGpUiState())
@@ -102,22 +87,13 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             settingsRepo.settingsFlow.collect { s ->
-                refreshCardsAndGhosts(selectedGameId.value, s.heldCards[selectedGameId.value].orEmpty())
-                if (s.cabinet in 1..4) {
-                    linkManager.start(s.cabinet, s.lan, s.linkPort, selectedGameId.value)
-                } else {
-                    linkManager.stop()
-                }
+                refreshCards(selectedGameId.value, s.heldCards[selectedGameId.value].orEmpty())
             }
         }
         viewModelScope.launch {
             selectedGameId.collect { gid ->
                 val held = uiState.value.settings.heldCards[gid].orEmpty()
-                refreshCardsAndGhosts(gid, held)
-                val s = uiState.value.settings
-                if (s.cabinet in 1..4) {
-                    linkManager.start(s.cabinet, s.lan, s.linkPort, gid)
-                }
+                refreshCards(gid, held)
             }
         }
     }
@@ -177,39 +153,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addControlBinding(device: DeviceKind, control: CabinetControl, inputLabel: String) {
-        val clean = inputLabel.trim()
-        if (clean.isEmpty()) return
-        updateControls { cfg ->
-            val devMap = cfg.bindings[device]?.toMutableMap() ?: mutableMapOf()
-            val list = devMap[control]?.toMutableList() ?: mutableListOf()
-            if (!list.contains(clean)) list.add(clean)
-            devMap[control] = list
-            val all = cfg.bindings.toMutableMap()
-            all[device] = devMap
-            cfg.copy(bindings = all)
-        }
-    }
-
-    fun removeControlBinding(device: DeviceKind, control: CabinetControl, index: Int) {
-        updateControls { cfg ->
-            val devMap = cfg.bindings[device]?.toMutableMap() ?: return@updateControls cfg
-            val list = devMap[control]?.toMutableList() ?: return@updateControls cfg
-            if (index in list.indices) list.removeAt(index)
-            devMap[control] = list
-            val all = cfg.bindings.toMutableMap()
-            all[device] = devMap
-            cfg.copy(bindings = all)
-        }
-    }
-
-    fun restoreDefaultControls() {
-        updateControls {
-            ControlsConfig()
-        }
-        postNotice("Restored default controls", NoticeKind.Info)
-    }
-
     fun selectHeldCard(gameId: String, cardName: String) {
         viewModelScope.launch {
             settingsRepo.updateSettings { s ->
@@ -217,7 +160,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                 map[gameId] = cardName
                 s.copy(heldCards = map)
             }
-            refreshCardsAndGhosts(gameId, cardName)
+            refreshCards(gameId, cardName)
         }
     }
 
@@ -232,10 +175,10 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                 map[gameId] = name
                 s.copy(heldCards = map)
             }
-            refreshCardsAndGhosts(gameId, name)
+            refreshCards(gameId, name)
             postNotice(
                 if (createFileImmediately) "Created and selected \"$name\""
-                else "Selected blank \"$name\" — will dispense on first game start",
+                else "Selected blank \"$name\" (creates on game start)",
                 NoticeKind.Info
             )
         }
@@ -244,8 +187,8 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     fun dispenseCardNow(gameId: String, name: String) {
         viewModelScope.launch {
             if (cardRepo.dispenseCardFile(gameId, name, overwrite = true)) {
-                refreshCardsAndGhosts(gameId, name)
-                postNotice("Formatted Sanwa CRP-1231LR tracks for \"$name\"", NoticeKind.Info)
+                refreshCards(gameId, name)
+                postNotice("Created card \"$name\"", NoticeKind.Info)
             }
         }
     }
@@ -261,7 +204,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                         s.copy(heldCards = map)
                     }
                 }
-                refreshCardsAndGhosts(gameId, if (held == oldName) newName else held.orEmpty())
+                refreshCards(gameId, if (held == oldName) newName else held.orEmpty())
                 postNotice("Renamed card to \"$newName\"", NoticeKind.Info)
             } else {
                 postNotice("Could not rename card (name invalid or already exists)", NoticeKind.Problem)
@@ -280,7 +223,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                     s.copy(heldCards = map)
                 }
             }
-            refreshCardsAndGhosts(gameId, if (held == name) "" else held.orEmpty())
+            refreshCards(gameId, if (held == name) "" else held.orEmpty())
             postNotice("Deleted \"$name\"", NoticeKind.Info)
         }
     }
@@ -301,39 +244,13 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     fun exportCard(gameId: String, name: String, destinationUri: Uri) {
         viewModelScope.launch {
             cardRepo.exportCard(gameId, name, destinationUri)
-                .onSuccess { postNotice("Exported \"$name.bin\"", NoticeKind.Info) }
+                .onSuccess { bytes ->
+                    refreshCards(gameId, uiState.value.heldCardName)
+                    postNotice("Exported \"$name.bin\" ($bytes bytes)", NoticeKind.Info)
+                }
                 .onFailure { postNotice(it.message ?: "Export failed", NoticeKind.Problem) }
         }
     }
-
-    fun importGhost(gameId: String, uri: Uri, displayName: String) {
-        viewModelScope.launch {
-            ghostRepo.importGhost(gameId, uri, displayName)
-                .onSuccess {
-                    refreshCardsAndGhosts(gameId, uiState.value.heldCardName)
-                    postNotice("Imported ghost for ${it.courseName} (${it.formattedTime})", NoticeKind.Info)
-                }
-                .onFailure { postNotice(it.message ?: "Ghost import failed", NoticeKind.Problem) }
-        }
-    }
-
-    fun exportGhost(gameId: String, fileName: String, destinationUri: Uri) {
-        viewModelScope.launch {
-            ghostRepo.exportGhost(gameId, fileName, destinationUri)
-                .onSuccess { postNotice("Exported ghost \"$fileName\"", NoticeKind.Info) }
-                .onFailure { postNotice(it.message ?: "Ghost export failed", NoticeKind.Problem) }
-        }
-    }
-
-    fun deleteGhost(gameId: String, fileName: String) {
-        viewModelScope.launch {
-            ghostRepo.deleteGhost(gameId, fileName)
-            refreshCardsAndGhosts(gameId, uiState.value.heldCardName)
-            postNotice("Deleted ghost \"$fileName\"", NoticeKind.Info)
-        }
-    }
-
-    fun exportSettingsTomlPreview(): String = settingsRepo.exportSettingsToml(uiState.value.settings)
 
     fun postNotice(text: String, kind: NoticeKind = NoticeKind.Info) {
         val id = noticeSeq++
@@ -344,16 +261,10 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun refreshCardsAndGhosts(gameId: String, heldName: String) {
+    private fun refreshCards(gameId: String, heldName: String) {
         viewModelScope.launch {
             cardsFlow.value = cardRepo.listCards(gameId, heldName, inserted = false)
-            ghostsFlow.value = ghostRepo.listGhosts(gameId)
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        linkManager.stop()
     }
 
     private data class BaseData(
@@ -366,7 +277,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     private data class DynamicData(
         val inspecting: Boolean,
-        val cards: List<MarioCardInfo>,
-        val ghosts: List<GhostRunInfo>
+        val cards: List<MarioCardInfo>
     )
 }

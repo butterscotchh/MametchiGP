@@ -4,22 +4,29 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -45,7 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +96,7 @@ fun GamesLibraryScreen(
     }
 
     var pendingLaunchTestMenu by remember { mutableStateOf<Boolean?>(null) }
+    var showGameGuideDialog by remember { mutableStateOf(false) }
 
     val selectedGame = state.selectedGame
     val registered = state.registeredImages[selectedGame.id]
@@ -168,7 +178,16 @@ fun GamesLibraryScreen(
                             onTestMenu = { handlePlayRequest(true) },
                             onAddDisc = { filePicker.launch(arrayOf("*/*")) },
                             onRemoveDisc = { onRemoveDiscImage(selectedGame.id) },
-                            onOpenCards = onNavigateToCards
+                            onOpenCards = onNavigateToCards,
+                            compact = true
+                        )
+                    }
+                    item {
+                        OpenGpBigButton(
+                            label = "How do I get the game?",
+                            kind = ButtonKind.Quiet,
+                            testTag = "how_to_get_game_button",
+                            onClick = { showGameGuideDialog = true }
                         )
                     }
                 }
@@ -220,6 +239,14 @@ fun GamesLibraryScreen(
                         )
                     }
                 }
+                item {
+                    OpenGpBigButton(
+                        label = "How do I get the game?",
+                        kind = ButtonKind.Quiet,
+                        testTag = "how_to_get_game_button",
+                        onClick = { showGameGuideDialog = true }
+                    )
+                }
             }
         }
     }
@@ -231,7 +258,7 @@ fun GamesLibraryScreen(
             title = { Text("Triforce BIOS Missing", color = OpenGpPalette.Navy) },
             text = {
                 Text(
-                    "segaboot.gcm is not installed in User/Triforce/. Booting Mario Kart Arcade GP without it may fail on the AM Baseboard IPL. Import segaboot.gcm or launch anyway?",
+                    "segaboot.gcm is missing. The game may fail to boot without it.",
                     color = OpenGpPalette.Dim
                 )
             },
@@ -253,6 +280,86 @@ fun GamesLibraryScreen(
             }
         )
     }
+
+    if (showGameGuideDialog) {
+        HowToGetGameDialog(onDismiss = { showGameGuideDialog = false })
+    }
+}
+
+@Composable
+private fun HowToGetGameDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OpenGpPalette.CreamCard,
+        title = {
+            Text(
+                text = "How do I get the game?",
+                style = MaterialTheme.typography.titleLarge,
+                color = OpenGpPalette.Navy
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Add your own game dump and Triforce BIOS to play:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OpenGpPalette.Dim
+                )
+                Surface(
+                    color = OpenGpPalette.CreamSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "1. Game Disc Image",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OpenGpPalette.Navy
+                        )
+                        Text(
+                            text = "Use your own dump of Mario Kart Arcade GP (GGPE01) or Arcade GP 2 (GGPE02 / GNLE82) in .iso, .gcm, or .chd format, then select it via Add Disc Image.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OpenGpPalette.Ink
+                        )
+                    }
+                }
+                Surface(
+                    color = OpenGpPalette.CreamSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "2. Triforce BIOS (segaboot.gcm)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OpenGpPalette.Navy
+                        )
+                        Text(
+                            text = "Dump segaboot.gcm from your own Triforce hardware and import it above. MametchiGP places it in User/Triforce/segaboot.gcm automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OpenGpPalette.Ink
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = OpenGpPalette.Navy)
+            }
+        }
+    )
 }
 
 @Composable
@@ -262,13 +369,13 @@ private fun LibraryHeader(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = OpenGpPalette.Navy,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -356,7 +463,7 @@ private fun DiscInspectionProgressCard() {
                 strokeWidth = 2.5.dp
             )
             Text(
-                text = "Verifying disc header & main.dol SHA-1...",
+                text = "Verifying disc image...",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OpenGpPalette.Ink
             )
@@ -437,6 +544,9 @@ private fun GameSegmentPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isGp2 = game.id == "GGPE02"
+    val logoRes = if (isGp2) R.drawable.img_logo_mkgp2 else R.drawable.img_logo_mkgp1
+    val logoHeight = if (isGp2) 38.dp else 24.dp
     Surface(
         color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(10.dp),
@@ -447,22 +557,37 @@ private fun GameSegmentPill(
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = game.shortTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Image(
+                        painter = painterResource(id = logoRes),
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(logoHeight)
+                    )
+                }
                 Text(
                     text = game.id,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) OpenGpPalette.InkOnNavy.copy(alpha = 0.72f) else OpenGpPalette.Dim
+                    color = if (selected) OpenGpPalette.InkOnNavy.copy(alpha = 0.72f) else OpenGpPalette.Dim,
+                    maxLines = 1
                 )
             }
             Icon(
@@ -489,9 +614,11 @@ private fun SelectedGameCard(
     onTestMenu: () -> Unit,
     onAddDisc: () -> Unit,
     onRemoveDisc: () -> Unit,
-    onOpenCards: () -> Unit
+    onOpenCards: () -> Unit,
+    compact: Boolean = false
 ) {
     val isVerified = registered?.verified == true
+    val coverRes = if (game.id == "GGPE02") R.drawable.img_cover_mkgp2 else R.drawable.img_cover_mkgp1
     Surface(
         color = OpenGpPalette.CreamCard,
         shape = RoundedCornerShape(18.dp),
@@ -499,65 +626,87 @@ private fun SelectedGameCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(if (compact) 14.dp else 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 Surface(
-                    color = OpenGpPalette.NavyTint,
-                    shape = RoundedCornerShape(50)
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, OpenGpPalette.Line),
+                    modifier = Modifier
+                        .width(if (compact) 104.dp else 94.dp)
+                        .aspectRatio(0.71f)
                 ) {
-                    Text(
-                        text = game.id,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OpenGpPalette.Navy,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    Image(
+                        painter = painterResource(id = coverRes),
+                        contentDescription = stringResource(R.string.desc_game_art),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-                Surface(
-                    color = OpenGpPalette.CreamSoft,
-                    shape = RoundedCornerShape(50)
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = OpenGpPalette.NavyTint,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = game.id,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OpenGpPalette.Navy,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (isVerified) {
+                            Surface(
+                                color = OpenGpPalette.Green.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, OpenGpPalette.Green.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = if (registered?.isChd == true) "CHD Verified" else "ISO Verified",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OpenGpPalette.Green,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = game.title,
+                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        color = OpenGpPalette.Navy,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = game.supportedRelease,
                         style = MaterialTheme.typography.labelSmall,
                         color = OpenGpPalette.Dim,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = registered?.displayName ?: "No disc selected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OpenGpPalette.Dim,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (isVerified) {
-                    Surface(
-                        color = OpenGpPalette.Green.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, OpenGpPalette.Green.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = if (registered?.isChd == true) "CHD Verified" else "ISO Verified",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OpenGpPalette.Green,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = game.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OpenGpPalette.Navy
-                )
-                Text(
-                    text = registered?.displayName ?: "No disc image selected — tap Verify ISO / CHD",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OpenGpPalette.Dim,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
             Row(

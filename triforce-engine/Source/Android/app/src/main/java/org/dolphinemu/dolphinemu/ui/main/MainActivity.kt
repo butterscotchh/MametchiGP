@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,13 +27,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -48,9 +49,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,18 +88,20 @@ private const val ROUTE_SETTINGS = "settings_pages"
 private data class TopDestination(
     val route: String,
     val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
+    val selectedIcon: ImageVector?,
+    val unselectedIcon: ImageVector?,
+    val testTag: String,
+    val iconRes: Int? = null
 )
 
 private val TopDestinations = listOf(
     TopDestination(
         ROUTE_LIBRARY,
         R.string.nav_library,
-        Icons.Rounded.SportsEsports,
-        Icons.Outlined.SportsEsports,
-        "nav_library"
+        null,
+        null,
+        "nav_library",
+        iconRes = R.drawable.img_mametchi
     ),
     TopDestination(
         ROUTE_CARDS,
@@ -164,6 +170,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
             }
         } else if (DirectoryInitialization.areDolphinDirectoriesReady()) {
             viewModel.refreshSegabootStatus()
+            viewModel.refreshCardsAfterResume()
         }
     }
 
@@ -263,10 +270,34 @@ private fun OpenGpLauncherShell(
                                 selected = selected,
                                 onClick = { navigateTo(dest.route) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
+                                    if (dest.iconRes != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .then(
+                                                    if (selected) Modifier.background(OpenGpPalette.Cream)
+                                                    else Modifier
+                                                )
+                                                .padding(2.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = dest.iconRes),
+                                                contentDescription = stringResource(dest.labelRes),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    } else {
+                                        val vec = if (selected) dest.selectedIcon else dest.unselectedIcon
+                                        if (vec != null) {
+                                            Icon(
+                                                imageVector = vec,
+                                                contentDescription = stringResource(dest.labelRes)
+                                            )
+                                        }
+                                    }
                                 },
                                 label = {
                                     Text(
@@ -315,10 +346,34 @@ private fun OpenGpLauncherShell(
                                     selected = selected,
                                     onClick = { navigateTo(dest.route) },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes)
-                                        )
+                                        if (dest.iconRes != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .then(
+                                                        if (selected) Modifier.background(OpenGpPalette.Cream)
+                                                        else Modifier
+                                                    )
+                                                    .padding(2.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(id = dest.iconRes),
+                                                    contentDescription = stringResource(dest.labelRes),
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        } else {
+                                            val vec = if (selected) dest.selectedIcon else dest.unselectedIcon
+                                            if (vec != null) {
+                                                Icon(
+                                                    imageVector = vec,
+                                                    contentDescription = stringResource(dest.labelRes)
+                                                )
+                                            }
+                                        }
                                     },
                                     label = {
                                         Text(
@@ -398,25 +453,16 @@ private fun OpenGpLauncherShell(
                                 onRenameCard = viewModel::renameCard,
                                 onDeleteCard = viewModel::deleteCard,
                                 onImportCard = viewModel::importCard,
-                                onExportCard = viewModel::exportCard,
-                                onChangeGhostChoice = { choice ->
-                                    viewModel.updateSettings { it.copy(ghost = choice) }
-                                },
-                                onImportGhost = viewModel::importGhost,
-                                onExportGhost = viewModel::exportGhost,
-                                onDeleteGhost = viewModel::deleteGhost
+                                onExportCard = viewModel::exportCard
                             )
                         }
                         composable(ROUTE_SETTINGS) {
                             SettingsPagesScreen(
                                 state = state,
                                 onUpdateSettings = viewModel::updateSettings,
+                                onSelectHeldCard = viewModel::selectHeldCard,
                                 onUpdateControls = viewModel::updateControls,
-                                onAddBinding = viewModel::addControlBinding,
-                                onRemoveBinding = viewModel::removeControlBinding,
-                                onRestoreDefaultControls = viewModel::restoreDefaultControls,
-                                onToggleFpsOverlay = viewModel::toggleFpsOverlay,
-                                onExportSettingsToml = viewModel::exportSettingsTomlPreview
+                                onToggleFpsOverlay = viewModel::toggleFpsOverlay
                             )
                         }
                     }

@@ -79,15 +79,17 @@ enum class CabinetControl(
 data class OverlayButtonPlacement(
     val offsetXFraction: Float = 0f,
     val offsetYFraction: Float = 0f,
-    val scale: Float = 1.0f
+    val scale: Float = 1.0f,
+    val opacity: Float? = null
 )
 
 data class OverlayLayoutConfig(
-    val opacity: Float = 0.50f,
+    val opacity: Float = 0.72f,
     val globalScale: Float = 1.0f,
     val buttons: Map<String, OverlayButtonPlacement> = emptyMap()
 ) {
     fun placementFor(id: String): OverlayButtonPlacement = buttons[id] ?: OverlayButtonPlacement()
+    fun opacityFor(id: String): Float = (placementFor(id).opacity ?: opacity).coerceIn(0.15f, 1.0f)
 }
 
 data class ControlsConfig(
@@ -151,7 +153,7 @@ data class ControlsConfig(
 data class OpenGpSettings(
     // [video]
     val fullscreen: Boolean = true,
-    val resolutionPreset: String = "1280×720",
+    val resolutionPreset: String = "Native",
     val aspect: AspectRatio = AspectRatio.Stretch,
     val internalResolutionScale: Int = 0, // 0 = Auto, 1..8 = 1x..8x of 640x528
     val vsync: Boolean = true,
@@ -177,6 +179,26 @@ data class OpenGpSettings(
     val lan: Boolean = false,
     val linkPort: Int = 28500
 )
+
+object TargetResolutionPresets {
+    val options: List<Pair<String, String>> = listOf(
+        "360p" to "360p (Ultra Low)",
+        "480p" to "480p (Low)",
+        "540p" to "540p (Balanced)",
+        "720p" to "720p (HD)",
+        "1080p" to "1080p (Full HD)",
+        "Native" to "Native"
+    )
+
+    fun normalize(raw: String): String = when (raw) {
+        "360p" -> "360p"
+        "480p", "640×480" -> "480p"
+        "540p", "640×528" -> "540p"
+        "720p", "1280×720" -> "720p"
+        "1080p", "1920×1080", "1600×900" -> "1080p"
+        else -> "Native"
+    }
+}
 
 enum class NoticeKind { Info, Problem }
 

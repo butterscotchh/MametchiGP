@@ -7,12 +7,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.dolphinemu.dolphinemu.opengp.model.MarioCardInfo
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import org.json.JSONObject
 import java.io.File
+import java.util.zip.CRC32
 
 class CardFolderRepository(private val context: Context) {
     private val trackSize = 69
     private val trackCount = 3
     private val totalCardBytes = trackSize * trackCount
+
+    companion object {
+        // Process-wide lock so MainActivity and EmulationActivity never race on tricard_*.bin
+        private val slotLock = Any()
+        private const val SLOT_STATE_FILE = ".slot_state"
+    }
+
+    private data class SlotState(
+        val owner: String = "",
+        val syncedAtMs: Long = 0L,
+        val syncedCrc32: Long = -1L,
+        val waitingForCreate: Boolean = false
+    )
+
+    private fun crc32Of(bytes: ByteArray): Long =
+        CRC32().apply { update(bytes) }.value
 
     private fun userRoot(): File =
         if (DirectoryInitialization.areDolphinDirectoriesReady()) {
@@ -28,10 +46,56 @@ class CardFolderRepository(private val context: Context) {
     private fun folderFor(gameId: String): File =
         File(rootBase(), "cards/$gameId").apply { mkdirs() }
 
+    private fun slotStateFile(gameId: String): File =
+        File(folderFor(gameId), SLOT_STATE_FILE)
+
+    private fun readSlotState(gameId: String): SlotState {
+        val file = slotStateFile(gameId)
+        if (!file.isFile) return SlotState()
+        return runCatching {
+            val obj = JSONObject(file.readText())
+            SlotState(
+                owner = obj.optString("owner", ""),
+                syncedAtMs = obj.optLong("syncedAtMs", 0L),
+                syncedCrc32 = if (obj.has("syncedCrc32")) obj.optLong("syncedCrc32", -1L) else -1L,
+                waitingForCreate = obj.optBoolean("waitingForCreate", false)
+            )
+        }.getOrDefault(SlotState())
+    }
+
+    private fun writeSlotState(gameId: String, state: SlotState) {
+        runCatching {
+            val obj = JSONObject().apply {
+                put("owner", state.owner)
+                put("syncedAtMs", state.syncedAtMs)
+                put("syncedCrc32", state.syncedCrc32)
+                put("waitingForCreate", state.waitingForCreate)
+            }
+            slotStateFile(gameId).writeText(obj.toString())
+        }
+    }
+
     private fun triforceIdsForGame(gameId: String): List<String> = when (gameId.uppercase()) {
         "GGPE02", "GNLE82" -> listOf("GNLE82", "GGPE02")
         "GGPE01" -> listOf("GGPE01")
         else -> listOf(gameId)
+    }
+
+    private fun newestDolphinCardFile(gameId: String): File? {
+        val triforceDir = rootBase()
+        return triforceIdsForGame(gameId)
+            .map { File(triforceDir, "tricard_$it.bin") }
+            .filter { it.isFile && it.length() > 0L }
+            .maxByOrNull { it.lastModified() }
+    }
+
+    private fun deleteDolphinSlotFiles(gameId: String) {
+        val triforceDir = rootBase()
+        val gcDir = gcBase()
+        triforceIdsForGame(gameId).forEach { id ->
+            File(triforceDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
+            File(gcDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
+        }
     }
 
     private fun resolveDisplayName(uri: Uri, fallback: String): String {
@@ -53,6 +117,19 @@ class CardFolderRepository(private val context: Context) {
     fun cardExists(gameId: String, name: String): Boolean {
         if (!validName(name)) return false
         return File(folderFor(gameId), "$name.bin").isFile
+    }
+
+    private fun unusedNameBlocking(gameId: String): String {
+        val dir = folderFor(gameId)
+        var index = 1
+        while (File(dir, "Card $index.bin").exists()) {
+            index++
+        }
+        return "Card $index"
+    }
+
+    fun currentSlotOwner(gameId: String): String = synchronized(slotLock) {
+        readSlotState(gameId).owner
     }
 
     suspend fun listCards(gameId: String, heldName: String, inserted: Boolean = false): List<MarioCardInfo> =
@@ -94,12 +171,7 @@ class CardFolderRepository(private val context: Context) {
         }
 
     suspend fun unusedName(gameId: String): String = withContext(Dispatchers.IO) {
-        val dir = folderFor(gameId)
-        var index = 1
-        while (File(dir, "Card $index.bin").exists()) {
-            index++
-        }
-        "Card $index"
+        synchronized(slotLock) { unusedNameBlocking(gameId) }
     }
 
     suspend fun dispenseCardFile(
@@ -108,73 +180,164 @@ class CardFolderRepository(private val context: Context) {
         playerTag: String = "OPENGP",
         overwrite: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
-        if (!validName(name)) return@withContext false
-        val file = File(folderFor(gameId), "$name.bin")
-        if (file.exists() && !overwrite) return@withContext true
-        val data = ByteArray(totalCardBytes) { 0x20 }
-        val tagBytes = "${gameId}_${playerTag.take(8)}".toByteArray(Charsets.US_ASCII)
-        tagBytes.copyInto(data, destinationOffset = 0, endIndex = minOf(tagBytes.size, trackSize))
-        val t2 = "CRP1231LR_OPEN_GP_CARD".toByteArray(Charsets.US_ASCII)
-        t2.copyInto(data, destinationOffset = trackSize, endIndex = minOf(t2.size, trackSize))
-        val t3 = "COINS:0000_RACES:0001".toByteArray(Charsets.US_ASCII)
-        t3.copyInto(data, destinationOffset = trackSize * 2, endIndex = minOf(t3.size, trackSize))
-        runCatching { file.writeBytes(data) }.isSuccess
+        synchronized(slotLock) {
+            if (!validName(name)) return@withContext false
+            val file = File(folderFor(gameId), "$name.bin")
+            if (file.exists() && !overwrite) return@withContext true
+            val data = ByteArray(totalCardBytes) { 0x20 }
+            val tagBytes = "${gameId}_${playerTag.take(8)}".toByteArray(Charsets.US_ASCII)
+            tagBytes.copyInto(data, destinationOffset = 0, endIndex = minOf(tagBytes.size, trackSize))
+            val t2 = "CRP1231LR_OPEN_GP_CARD".toByteArray(Charsets.US_ASCII)
+            t2.copyInto(data, destinationOffset = trackSize, endIndex = minOf(t2.size, trackSize))
+            val t3 = "COINS:0000_RACES:0001".toByteArray(Charsets.US_ASCII)
+            t3.copyInto(data, destinationOffset = trackSize * 2, endIndex = minOf(t3.size, trackSize))
+            runCatching { file.writeBytes(data) }.isSuccess
+        }
     }
 
-    fun syncActiveCardToDolphinBlocking(gameId: String, heldName: String) {
+    /**
+     * Saves Dolphin's tricard_<id>.bin back ONLY to the recorded slot owner in `.slot_state`.
+     * Never writes Card 2's bytes into Card 1 when the user switches cards.
+     * If the game created a new card while starting from "No card" (owner == ""), auto-saves
+     * it under an unused name and returns that new card's name.
+     */
+    fun syncSlotBackToOwnerBlocking(gameId: String): String? = synchronized(slotLock) {
+        val state = readSlotState(gameId)
+        val newest = newestDolphinCardFile(gameId) ?: return@synchronized null
+        val newestTime = newest.lastModified()
+        val bytes = runCatching { newest.readBytes() }.getOrNull() ?: return@synchronized null
+        if (bytes.isEmpty()) return@synchronized null
+        val newestCrc = crc32Of(bytes)
+        val unchangedByTimeAndCrc = newestTime <= state.syncedAtMs &&
+            state.syncedCrc32 >= 0L &&
+            newestCrc == state.syncedCrc32
+        if (unchangedByTimeAndCrc && !state.waitingForCreate) {
+            return@synchronized null
+        }
+
+        return@synchronized if (state.owner.isNotBlank() && validName(state.owner)) {
+            val target = File(folderFor(gameId), "${state.owner}.bin")
+            val wrote = runCatching { target.writeBytes(bytes) }.isSuccess
+            if (wrote) {
+                writeSlotState(
+                    gameId,
+                    SlotState(
+                        owner = state.owner,
+                        syncedAtMs = newestTime,
+                        syncedCrc32 = newestCrc,
+                        waitingForCreate = false
+                    )
+                )
+                if (state.waitingForCreate) state.owner else null
+            } else {
+                null
+            }
+        } else {
+            // Game created a brand new card while starting from "No card" -> auto-save it
+            val autoName = unusedNameBlocking(gameId)
+            val target = File(folderFor(gameId), "$autoName.bin")
+            val wrote = runCatching { target.writeBytes(bytes) }.isSuccess
+            if (wrote) {
+                writeSlotState(
+                    gameId,
+                    SlotState(
+                        owner = autoName,
+                        syncedAtMs = newestTime,
+                        syncedCrc32 = newestCrc,
+                        waitingForCreate = false
+                    )
+                )
+                autoName
+            } else {
+                null
+            }
+        }
+    }
+
+    suspend fun syncSlotBackToOwner(gameId: String): String? =
+        withContext(Dispatchers.IO) { syncSlotBackToOwnerBlocking(gameId) }
+
+    /**
+     * Atomically:
+     * 1. Flushes any updated Dolphin tricard_*.bin back to its TRUE old owner (or auto-saves if from "No card").
+     * 2. Loads `newHeldName.bin` into Dolphin's slot (or clears the slot if blank or waiting for in-game creation).
+     * 3. Records `.slot_state` with the exact new owner and write timestamp.
+     *
+     * Returns an auto-saved card name if flushing the old slot created a new card from "No card".
+     */
+    fun switchActiveCardBlocking(
+        gameId: String,
+        newHeldName: String,
+        allowSyncOldBack: Boolean = true
+    ): String? = synchronized(slotLock) {
+        val autoSaved = if (allowSyncOldBack) syncSlotBackToOwnerBlocking(gameId) else null
+
+        if (newHeldName.isBlank() || !validName(newHeldName)) {
+            deleteDolphinSlotFiles(gameId)
+            writeSlotState(gameId, SlotState(owner = "", syncedAtMs = 0L, waitingForCreate = false))
+            return@synchronized autoSaved
+        }
+
+        val source = File(folderFor(gameId), "$newHeldName.bin")
+        if (!source.isFile) {
+            // Blank uncreated card slot: clear tricard_*.bin so the game offers "Create Magnetic Card"
+            // and tag owner = newHeldName so the newly written file saves straight into newHeldName.bin.
+            deleteDolphinSlotFiles(gameId)
+            writeSlotState(gameId, SlotState(owner = newHeldName, syncedAtMs = 0L, waitingForCreate = true))
+            return@synchronized autoSaved
+        }
+
+        val bytes = runCatching { source.readBytes() }.getOrNull() ?: return@synchronized autoSaved
         val triforceDir = rootBase().apply { mkdirs() }
         val gcDir = gcBase()
-        val ids = triforceIdsForGame(gameId)
-        val source = if (heldName.isNotBlank() && validName(heldName)) {
-            File(folderFor(gameId), "$heldName.bin")
-        } else {
-            null
-        }
-        if (source == null || !source.isFile) {
-            ids.forEach { id ->
-                File(triforceDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
-                File(gcDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
-            }
-            return
-        }
-        val bytes = runCatching { source.readBytes() }.getOrNull() ?: return
-        ids.forEach { id ->
+        var maxWrittenTime = 0L
+        triforceIdsForGame(gameId).forEach { id ->
+            val target = File(triforceDir, "tricard_$id.bin")
             runCatching {
-                File(triforceDir, "tricard_$id.bin").writeBytes(bytes)
+                target.writeBytes(bytes)
+                if (target.lastModified() > maxWrittenTime) {
+                    maxWrittenTime = target.lastModified()
+                }
             }
             File(gcDir, "tricard_$id.bin").takeIf { it.exists() }?.delete()
         }
+        writeSlotState(
+            gameId,
+            SlotState(
+                owner = newHeldName,
+                syncedAtMs = maxWrittenTime,
+                syncedCrc32 = crc32Of(bytes),
+                waitingForCreate = false
+            )
+        )
+        autoSaved
     }
 
-    suspend fun syncActiveCardToDolphin(gameId: String, heldName: String) =
-        withContext(Dispatchers.IO) {
-            syncActiveCardToDolphinBlocking(gameId, heldName)
-        }
-
-    suspend fun syncCardBackFromDolphin(gameId: String, heldName: String) =
-        withContext(Dispatchers.IO) {
-            if (heldName.isBlank() || !validName(heldName)) return@withContext
-            val target = File(folderFor(gameId), "$heldName.bin")
-            val targetTime = if (target.exists()) target.lastModified() else 0L
-            val triforceDir = rootBase()
-            val newest = triforceIdsForGame(gameId)
-                .map { File(triforceDir, "tricard_$it.bin") }
-                .filter { it.isFile && it.length() > 0L }
-                .maxByOrNull { it.lastModified() }
-                ?: return@withContext
-            if (newest.lastModified() > targetTime) {
-                runCatching { target.writeBytes(newest.readBytes()) }
-            }
-        }
+    suspend fun switchActiveCard(
+        gameId: String,
+        newHeldName: String,
+        allowSyncOldBack: Boolean = true
+    ): String? = withContext(Dispatchers.IO) {
+        switchActiveCardBlocking(gameId, newHeldName, allowSyncOldBack)
+    }
 
     suspend fun renameCard(gameId: String, oldName: String, newName: String): Boolean =
         withContext(Dispatchers.IO) {
-            if (!validName(oldName) || !validName(newName) || oldName == newName) return@withContext false
-            val dir = folderFor(gameId)
-            val src = File(dir, "$oldName.bin")
-            val dst = File(dir, "$newName.bin")
-            if (!src.exists() || dst.exists()) return@withContext false
-            src.renameTo(dst)
+            synchronized(slotLock) {
+                if (!validName(oldName) || !validName(newName) || oldName == newName) return@withContext false
+                val dir = folderFor(gameId)
+                val src = File(dir, "$oldName.bin")
+                val dst = File(dir, "$newName.bin")
+                if (!src.exists() || dst.exists()) return@withContext false
+                val renamed = src.renameTo(dst)
+                if (renamed) {
+                    val state = readSlotState(gameId)
+                    if (state.owner == oldName) {
+                        writeSlotState(gameId, state.copy(owner = newName))
+                    }
+                }
+                renamed
+            }
         }
 
     suspend fun deleteCard(
@@ -182,13 +345,17 @@ class CardFolderRepository(private val context: Context) {
         name: String,
         alsoRemoveDolphinSlot: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
-        if (!validName(name)) return@withContext false
-        val file = File(folderFor(gameId), "$name.bin")
-        val deleted = !file.exists() || file.delete()
-        if (alsoRemoveDolphinSlot) {
-            syncActiveCardToDolphinBlocking(gameId, "")
+        synchronized(slotLock) {
+            if (!validName(name)) return@withContext false
+            val file = File(folderFor(gameId), "$name.bin")
+            val deleted = !file.exists() || file.delete()
+            val state = readSlotState(gameId)
+            if (alsoRemoveDolphinSlot || state.owner == name) {
+                deleteDolphinSlotFiles(gameId)
+                writeSlotState(gameId, SlotState(owner = "", syncedAtMs = 0L, waitingForCreate = false))
+            }
+            deleted
         }
-        deleted
     }
 
     suspend fun importCard(gameId: String, uri: Uri, preferredName: String): Result<String> =
@@ -199,28 +366,42 @@ class CardFolderRepository(private val context: Context) {
                 if (bytes.isEmpty() || bytes.size > 4096) {
                     error("Invalid Mario Card file size (${bytes.size} bytes).")
                 }
-                val realDisplayName = resolveDisplayName(uri, preferredName)
-                val cleanBase = realDisplayName.substringBeforeLast('.').trim().ifBlank { unusedName(gameId) }
-                val finalName = if (validName(cleanBase) && !File(folderFor(gameId), "$cleanBase.bin").exists()) {
-                    cleanBase
-                } else {
-                    unusedName(gameId)
+                synchronized(slotLock) {
+                    // Preserve any unsaved progress in the previous Dolphin slot before importing
+                    syncSlotBackToOwnerBlocking(gameId)
+                    val realDisplayName = resolveDisplayName(uri, preferredName)
+                    val cleanBase = realDisplayName.substringBeforeLast('.').trim().ifBlank { unusedNameBlocking(gameId) }
+                    val finalName = if (validName(cleanBase) && !File(folderFor(gameId), "$cleanBase.bin").exists()) {
+                        cleanBase
+                    } else {
+                        unusedNameBlocking(gameId)
+                    }
+                    File(folderFor(gameId), "$finalName.bin").writeBytes(bytes)
+                    finalName
                 }
-                File(folderFor(gameId), "$finalName.bin").writeBytes(bytes)
-                syncActiveCardToDolphinBlocking(gameId, finalName)
-                finalName
             }
         }
 
-    suspend fun exportCard(gameId: String, name: String, destinationUri: Uri): Result<Unit> =
+    suspend fun exportCard(gameId: String, name: String, destinationUri: Uri): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val file = File(folderFor(gameId), "$name.bin")
-                if (!file.exists()) error("Card \"$name\" has not been written yet.")
-                val bytes = file.readBytes()
-                context.contentResolver.openOutputStream(destinationUri)?.use { out ->
-                    out.write(bytes)
-                } ?: error("Could not open export destination.")
+                if (!validName(name)) error("Invalid card name \"$name\".")
+                synchronized(slotLock) {
+                    syncSlotBackToOwnerBlocking(gameId)
+                    val file = File(folderFor(gameId), "$name.bin")
+                    if (!file.exists()) error("Card \"$name\" has not been saved yet.")
+                    val bytes = file.readBytes()
+                    if (bytes.isEmpty()) error("Card \"$name\" is empty.")
+                    val stream = runCatching {
+                        context.contentResolver.openOutputStream(destinationUri, "wt")
+                    }.getOrNull() ?: context.contentResolver.openOutputStream(destinationUri)
+                        ?: error("Could not open export destination.")
+                    stream.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    bytes.size
+                }
             }
         }
 

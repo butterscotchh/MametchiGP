@@ -12,6 +12,7 @@ import com.example.model.DeviceKind
 import com.example.model.GhostChoice
 import com.example.model.GraphicsApi
 import com.example.model.OpenGpSettings
+import com.example.model.TargetResolutionPresets
 import com.example.model.OverlayButtonPlacement
 import com.example.model.OverlayLayoutConfig
 import com.example.model.RegisteredGameImage
@@ -147,7 +148,7 @@ class SettingsRepository(private val context: Context) {
             }
             OpenGpSettings(
                 fullscreen = obj.optBoolean("fullscreen", true),
-                resolutionPreset = obj.optString("resolutionPreset", "1280×720"),
+                resolutionPreset = TargetResolutionPresets.normalize(obj.optString("resolutionPreset", "Native")),
                 aspect = AspectRatio.fromWire(obj.optString("aspect", "stretch")),
                 internalResolutionScale = obj.optInt("internalResolutionScale", 0).coerceIn(0, 8),
                 vsync = obj.optBoolean("vsync", true),
@@ -191,6 +192,9 @@ class SettingsRepository(private val context: Context) {
             pObj.put("x", placement.offsetXFraction.toDouble())
             pObj.put("y", placement.offsetYFraction.toDouble())
             pObj.put("s", placement.scale.toDouble())
+            if (placement.opacity != null) {
+                pObj.put("a", placement.opacity.toDouble())
+            }
             buttonsObj.put(id, pObj)
         }
         layoutObj.put("buttons", buttonsObj)
@@ -245,13 +249,14 @@ class SettingsRepository(private val context: Context) {
                     parsedButtons[id] = OverlayButtonPlacement(
                         offsetXFraction = pObj.optDouble("x", 0.0).toFloat().coerceIn(-0.85f, 0.85f),
                         offsetYFraction = pObj.optDouble("y", 0.0).toFloat().coerceIn(-0.85f, 0.85f),
-                        scale = pObj.optDouble("s", 1.0).toFloat().coerceIn(0.6f, 1.5f)
+                        scale = pObj.optDouble("s", 1.0).toFloat().coerceIn(0.6f, 1.5f),
+                        opacity = if (pObj.has("a")) pObj.optDouble("a", 0.72).toFloat().coerceIn(0.15f, 1.0f) else null
                     )
                 }
             }
             val overlayLayout = if (layoutObj != null) {
                 OverlayLayoutConfig(
-                    opacity = layoutObj.optDouble("opacity", 0.50).toFloat().coerceIn(0.20f, 1.0f),
+                    opacity = layoutObj.optDouble("opacity", 0.72).toFloat().coerceIn(0.15f, 1.0f),
                     globalScale = layoutObj.optDouble("globalScale", 1.0).toFloat().coerceIn(0.65f, 1.45f),
                     buttons = parsedButtons
                 )

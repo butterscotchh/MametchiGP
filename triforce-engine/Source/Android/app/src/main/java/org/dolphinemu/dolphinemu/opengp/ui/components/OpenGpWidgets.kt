@@ -569,6 +569,9 @@ fun NamCamTestPattern(modifier: Modifier = Modifier) {
             Color(0xFF0000C0)
         )
     }
+    val bottomColors = remember {
+        listOf(Color(0xFF001D4A), Color.White, Color(0xFF310066), Color(0xFF121212))
+    }
     Canvas(modifier = modifier) {
         val barW = size.width / bars.size
         val topH = size.height * 0.72f
@@ -579,7 +582,6 @@ fun NamCamTestPattern(modifier: Modifier = Modifier) {
                 size = Size(barW + 1f, topH)
             )
         }
-        val bottomColors = listOf(Color(0xFF001D4A), Color.White, Color(0xFF310066), Color(0xFF121212))
         val botW = size.width / bottomColors.size
         bottomColors.forEachIndexed { i, color ->
             drawRect(

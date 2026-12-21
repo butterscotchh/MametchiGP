@@ -156,7 +156,7 @@ object DiscVerifier {
                         )
                     }
 
-                    // Unsupported release or game — check release tags inside main.dol
+                    // Unsupported release or game - check release tags inside main.dol
                     val dolAscii = String(dolBytes, Charsets.ISO_8859_1)
                     val detectedGame = GameCatalog.games.firstOrNull { g ->
                         g.id == rawId || (g.id == "GGPE02" && rawId == "GNLE82") || dolAscii.contains(g.releaseTag)

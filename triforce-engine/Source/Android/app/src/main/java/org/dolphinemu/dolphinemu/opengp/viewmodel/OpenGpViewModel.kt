@@ -6,11 +6,15 @@ import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.NativeLibrary
@@ -18,17 +22,11 @@ import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
 import org.dolphinemu.dolphinemu.opengp.data.CardFolderRepository
 import org.dolphinemu.dolphinemu.opengp.data.DiscVerifier
-import org.dolphinemu.dolphinemu.opengp.data.GhostRepository
-import org.dolphinemu.dolphinemu.opengp.data.LanLinkManager
 import org.dolphinemu.dolphinemu.opengp.data.SettingsRepository
 import org.dolphinemu.dolphinemu.opengp.model.ArcadeGameDef
-import org.dolphinemu.dolphinemu.opengp.model.CabinetControl
 import org.dolphinemu.dolphinemu.opengp.model.ControlsConfig
-import org.dolphinemu.dolphinemu.opengp.model.DeviceKind
 import org.dolphinemu.dolphinemu.opengp.model.DiscInspectionResult
 import org.dolphinemu.dolphinemu.opengp.model.GameCatalog
-import org.dolphinemu.dolphinemu.opengp.model.GhostRunInfo
-import org.dolphinemu.dolphinemu.opengp.model.LinkStatus
 import org.dolphinemu.dolphinemu.opengp.model.MarioCardInfo
 import org.dolphinemu.dolphinemu.opengp.model.NoticeKind
 import org.dolphinemu.dolphinemu.opengp.model.NoticeMessage
@@ -47,8 +45,6 @@ data class OpenGpUiState(
     val segabootStatus: SegabootStatus = SegabootStatus(),
     val isImportingSegaboot: Boolean = false,
     val cards: List<MarioCardInfo> = emptyList(),
-    val ghosts: List<GhostRunInfo> = emptyList(),
-    val linkStatus: LinkStatus = LinkStatus(),
     val showFpsOverlay: Boolean = false,
     val notices: List<NoticeMessage> = emptyList()
 ) {
@@ -60,8 +56,6 @@ data class OpenGpUiState(
 class OpenGpViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository(application)
     private val cardRepo = CardFolderRepository(application)
-    private val ghostRepo = GhostRepository(application)
-    private val linkManager = LanLinkManager()
 
     private val selectedGameId = MutableStateFlow("GGPE02")
     private val lastInspection = MutableStateFlow<DiscInspectionResult?>(null)
@@ -69,7 +63,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     private val segabootStatus = MutableStateFlow(DolphinTriforceBridge.inspectSegabootStatus(application))
     private val isImportingSegaboot = MutableStateFlow(false)
     private val cardsFlow = MutableStateFlow<List<MarioCardInfo>>(emptyList())
-    private val ghostsFlow = MutableStateFlow<List<GhostRunInfo>>(emptyList())
     private val showFpsOverlay = MutableStateFlow(
         if (DirectoryInitialization.areDolphinDirectoriesReady()) BooleanSetting.GFX_SHOW_FPS.boolean else false
     )
@@ -90,19 +83,17 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         isInspectingDisc,
         segabootStatus,
         isImportingSegaboot,
-        cardsFlow,
-        ghostsFlow
-    ) { inspecting, bios, importingBios, cards, ghosts ->
-        StorageData(inspecting, bios, importingBios, cards, ghosts)
+        cardsFlow
+    ) { inspecting, bios, importingBios, cards ->
+        StorageData(inspecting, bios, importingBios, cards)
     }
 
     val uiState: StateFlow<OpenGpUiState> = combine(
         baseDataFlow,
         storageDataFlow,
-        linkManager.status,
         showFpsOverlay,
         notices
-    ) { base, storage, link, fps, noticeList ->
+    ) { base, storage, fps, noticeList ->
         OpenGpUiState(
             selectedGameId = base.gameId,
             settings = base.settings,
@@ -113,37 +104,65 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             segabootStatus = storage.bios,
             isImportingSegaboot = storage.importingBios,
             cards = storage.cards,
-            ghosts = storage.ghosts,
-            linkStatus = link,
             showFpsOverlay = fps,
             notices = noticeList
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OpenGpUiState())
 
+    @OptIn(FlowPreview::class)
+    private fun observeReactiveSync() {
+        // Refresh card list only when active game or held card changes
+        viewModelScope.launch {
+            combine(
+                selectedGameId,
+                settingsRepo.settingsFlow.map { it.heldCards }
+            ) { gid, heldMap ->
+                gid to heldMap[gid].orEmpty()
+            }.distinctUntilChanged().collect { (gid, held) ->
+                refreshCards(gid, held)
+            }
+        }
+
+        // Write Dolphin INI only when Dolphin-relevant settings change (debounced for sliders)
+        viewModelScope.launch {
+            combine(
+                settingsRepo.settingsFlow,
+                settingsRepo.controlsFlow,
+                showFpsOverlay
+            ) { s, c, fps ->
+                DolphinSyncSnapshot(
+                    aspect = s.aspect,
+                    fullscreen = s.fullscreen,
+                    internalResolutionScale = s.internalResolutionScale,
+                    vsync = s.vsync,
+                    graphicsApi = s.graphicsApi,
+                    volume = s.volume,
+                    bypassCameraCheck = s.bypassCameraCheck,
+                    useDolphinOverlay = c.useDolphinOverlay,
+                    rumbleEnabled = c.forceFeedbackPercent > 0,
+                    showFpsOverlay = fps,
+                    settings = s,
+                    controls = c
+                )
+            }.distinctUntilChanged { old, new ->
+                old.aspect == new.aspect &&
+                    old.fullscreen == new.fullscreen &&
+                    old.internalResolutionScale == new.internalResolutionScale &&
+                    old.vsync == new.vsync &&
+                    old.graphicsApi == new.graphicsApi &&
+                    old.volume == new.volume &&
+                    old.bypassCameraCheck == new.bypassCameraCheck &&
+                    old.useDolphinOverlay == new.useDolphinOverlay &&
+                    old.rumbleEnabled == new.rumbleEnabled &&
+                    old.showFpsOverlay == new.showFpsOverlay
+            }.debounce(120L).collect { snap ->
+                DolphinTriforceBridge.applySettingsToDolphin(snap.settings, snap.controls, snap.showFpsOverlay)
+            }
+        }
+    }
+
     init {
-        viewModelScope.launch {
-            combine(settingsRepo.settingsFlow, settingsRepo.controlsFlow, showFpsOverlay) { s, c, fps ->
-                Triple(s, c, fps)
-            }.collect { (s, c, fps) ->
-                refreshCardsAndGhosts(selectedGameId.value, s.heldCards[selectedGameId.value].orEmpty())
-                DolphinTriforceBridge.applySettingsToDolphin(s, c, fps)
-                if (s.cabinet in 1..4) {
-                    linkManager.start(s.cabinet, s.lan, s.linkPort, selectedGameId.value)
-                } else {
-                    linkManager.stop()
-                }
-            }
-        }
-        viewModelScope.launch {
-            selectedGameId.collect { gid ->
-                val s = uiState.value.settings
-                val held = s.heldCards[gid].orEmpty()
-                refreshCardsAndGhosts(gid, held)
-                if (s.cabinet in 1..4) {
-                    linkManager.start(s.cabinet, s.lan, s.linkPort, gid)
-                }
-            }
-        }
+        observeReactiveSync()
     }
 
     fun onDolphinDirectoriesReady() {
@@ -152,7 +171,42 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         val snapshot = uiState.value
         DolphinTriforceBridge.applySettingsToDolphin(snapshot.settings, snapshot.controls, snapshot.showFpsOverlay)
         DolphinTriforceBridge.ensureTriforceControllerBindings()
-        refreshCardsAndGhosts(snapshot.selectedGameId, snapshot.heldCardName)
+        refreshCardsAfterResume()
+    }
+
+    fun refreshCardsAfterResume() {
+        viewModelScope.launch {
+            val gid = selectedGameId.value
+            val currentHeld = uiState.value.settings.heldCards[gid].orEmpty()
+            var nextHeld = currentHeld
+            if (NativeLibrary.IsUninitialized()) {
+                val autoSaved = cardRepo.syncSlotBackToOwner(gid)
+                if (autoSaved != null) {
+                    nextHeld = autoSaved
+                    settingsRepo.updateSettings { s ->
+                        val map = s.heldCards.toMutableMap()
+                        map[gid] = autoSaved
+                        s.copy(heldCards = map)
+                    }
+                    postNotice("Saved new Mario Card \"$autoSaved\"", NoticeKind.Info)
+                }
+            }
+            refreshCards(gid, nextHeld)
+        }
+    }
+
+    suspend fun syncAndApplyCardForReboot() {
+        val gid = selectedGameId.value
+        val desiredHeld = uiState.value.settings.heldCards[gid].orEmpty()
+        cardRepo.switchActiveCard(gid, desiredHeld, allowSyncOldBack = true)
+        refreshCards(gid, desiredHeld)
+    }
+
+    fun syncCardBackAfterExitBlockingSafe() {
+        val gid = selectedGameId.value
+        runCatching {
+            cardRepo.syncSlotBackToOwnerBlocking(gid)
+        }
     }
 
     fun refreshSegabootStatus() {
@@ -241,37 +295,6 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addControlBinding(device: DeviceKind, control: CabinetControl, inputLabel: String) {
-        val clean = inputLabel.trim()
-        if (clean.isEmpty()) return
-        updateControls { cfg ->
-            val devMap = cfg.bindings[device]?.toMutableMap() ?: mutableMapOf()
-            val list = devMap[control]?.toMutableList() ?: mutableListOf()
-            if (!list.contains(clean)) list.add(clean)
-            devMap[control] = list
-            val all = cfg.bindings.toMutableMap()
-            all[device] = devMap
-            cfg.copy(bindings = all)
-        }
-    }
-
-    fun removeControlBinding(device: DeviceKind, control: CabinetControl, index: Int) {
-        updateControls { cfg ->
-            val devMap = cfg.bindings[device]?.toMutableMap() ?: return@updateControls cfg
-            val list = devMap[control]?.toMutableList() ?: return@updateControls cfg
-            if (index in list.indices) list.removeAt(index)
-            devMap[control] = list
-            val all = cfg.bindings.toMutableMap()
-            all[device] = devMap
-            cfg.copy(bindings = all)
-        }
-    }
-
-    fun restoreDefaultControls() {
-        updateControls { ControlsConfig() }
-        postNotice("Restored default controls", NoticeKind.Info)
-    }
-
     fun toggleFpsOverlay() {
         val next = !showFpsOverlay.value
         showFpsOverlay.value = next
@@ -295,7 +318,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val held = snapshot.settings.heldCards[gameId].orEmpty()
-        cardRepo.syncActiveCardToDolphinBlocking(gameId, held)
+        cardRepo.switchActiveCardBlocking(gameId, held, allowSyncOldBack = true)
         DolphinTriforceBridge.launchGame(
             activity = activity,
             gamePathOrUri = image.uriString,
@@ -308,13 +331,16 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectHeldCard(gameId: String, cardName: String) {
         viewModelScope.launch {
+            if (NativeLibrary.IsUninitialized()) {
+                // Atomically flush old slot owner FIRST, then copy chosen card BEFORE updating settingsFlow
+                cardRepo.switchActiveCard(gameId, cardName, allowSyncOldBack = true)
+            }
             settingsRepo.updateSettings { s ->
                 val map = s.heldCards.toMutableMap()
                 map[gameId] = cardName
                 s.copy(heldCards = map)
             }
-            cardRepo.syncActiveCardToDolphin(gameId, cardName)
-            refreshCardsAndGhosts(gameId, cardName)
+            refreshCards(gameId, cardName)
         }
     }
 
@@ -323,16 +349,17 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
             val name = cardRepo.unusedName(gameId)
             if (createFileImmediately) {
                 cardRepo.dispenseCardFile(gameId, name, overwrite = true)
-                cardRepo.syncActiveCardToDolphin(gameId, name)
-            } else {
-                cardRepo.syncActiveCardToDolphin(gameId, "")
+            }
+            if (NativeLibrary.IsUninitialized()) {
+                // Flush old card into its true owner FIRST, then load new card (or clear slot if blank-pending)
+                cardRepo.switchActiveCard(gameId, name, allowSyncOldBack = true)
             }
             settingsRepo.updateSettings { s ->
                 val map = s.heldCards.toMutableMap()
                 map[gameId] = name
                 s.copy(heldCards = map)
             }
-            refreshCardsAndGhosts(gameId, name)
+            refreshCards(gameId, name)
             postNotice(
                 if (createFileImmediately) "Created and selected \"$name\""
                 else "Selected blank \"$name\"",
@@ -344,11 +371,11 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     fun dispenseCardNow(gameId: String, name: String) {
         viewModelScope.launch {
             if (cardRepo.dispenseCardFile(gameId, name, overwrite = true)) {
-                if (uiState.value.settings.heldCards[gameId] == name) {
-                    cardRepo.syncActiveCardToDolphin(gameId, name)
+                if (NativeLibrary.IsUninitialized() && uiState.value.settings.heldCards[gameId] == name) {
+                    cardRepo.switchActiveCard(gameId, name, allowSyncOldBack = false)
                 }
-                refreshCardsAndGhosts(gameId, name)
-                postNotice("Formatted Sanwa CRP-1231LR tracks for \"$name\"", NoticeKind.Info)
+                refreshCards(gameId, name)
+                postNotice("Created card \"$name\"", NoticeKind.Info)
             }
         }
     }
@@ -363,9 +390,8 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                         map[gameId] = newName
                         s.copy(heldCards = map)
                     }
-                    cardRepo.syncActiveCardToDolphin(gameId, newName)
                 }
-                refreshCardsAndGhosts(gameId, if (held == oldName) newName else held.orEmpty())
+                refreshCards(gameId, if (held == oldName) newName else held.orEmpty())
                 postNotice("Renamed card to \"$newName\"", NoticeKind.Info)
             } else {
                 postNotice("Could not rename card (name invalid or already exists)", NoticeKind.Problem)
@@ -385,7 +411,7 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
                     s.copy(heldCards = map)
                 }
             }
-            refreshCardsAndGhosts(gameId, if (wasHeld) "" else held.orEmpty())
+            refreshCards(gameId, if (wasHeld) "" else held.orEmpty())
             postNotice("Deleted \"$name\"", NoticeKind.Info)
         }
     }
@@ -406,39 +432,13 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
     fun exportCard(gameId: String, name: String, destinationUri: Uri) {
         viewModelScope.launch {
             cardRepo.exportCard(gameId, name, destinationUri)
-                .onSuccess { postNotice("Exported \"$name.bin\"", NoticeKind.Info) }
+                .onSuccess { bytes ->
+                    refreshCards(gameId, uiState.value.heldCardName)
+                    postNotice("Exported \"$name.bin\" ($bytes bytes)", NoticeKind.Info)
+                }
                 .onFailure { postNotice(it.message ?: "Export failed", NoticeKind.Problem) }
         }
     }
-
-    fun importGhost(gameId: String, uri: Uri, displayName: String) {
-        viewModelScope.launch {
-            ghostRepo.importGhost(gameId, uri, displayName)
-                .onSuccess {
-                    refreshCardsAndGhosts(gameId, uiState.value.heldCardName)
-                    postNotice("Imported ghost for ${it.courseName} (${it.formattedTime})", NoticeKind.Info)
-                }
-                .onFailure { postNotice(it.message ?: "Ghost import failed", NoticeKind.Problem) }
-        }
-    }
-
-    fun exportGhost(gameId: String, fileName: String, destinationUri: Uri) {
-        viewModelScope.launch {
-            ghostRepo.exportGhost(gameId, fileName, destinationUri)
-                .onSuccess { postNotice("Exported ghost \"$fileName\"", NoticeKind.Info) }
-                .onFailure { postNotice(it.message ?: "Ghost export failed", NoticeKind.Problem) }
-        }
-    }
-
-    fun deleteGhost(gameId: String, fileName: String) {
-        viewModelScope.launch {
-            ghostRepo.deleteGhost(gameId, fileName)
-            refreshCardsAndGhosts(gameId, uiState.value.heldCardName)
-            postNotice("Deleted ghost \"$fileName\"", NoticeKind.Info)
-        }
-    }
-
-    fun exportSettingsTomlPreview(): String = settingsRepo.exportSettingsToml(uiState.value.settings)
 
     fun postNotice(text: String, kind: NoticeKind = NoticeKind.Info) {
         val id = noticeSeq++
@@ -449,19 +449,11 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun refreshCardsAndGhosts(gameId: String, heldName: String) {
+    private fun refreshCards(gameId: String, heldName: String) {
         viewModelScope.launch {
-            if (NativeLibrary.IsUninitialized()) {
-                cardRepo.syncCardBackFromDolphin(gameId, heldName)
-            }
+            // Never call syncCardBackFromDolphin(heldName) here - only list cards safely.
             cardsFlow.value = cardRepo.listCards(gameId, heldName, inserted = false)
-            ghostsFlow.value = ghostRepo.listGhosts(gameId)
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        linkManager.stop()
     }
 
     private data class BaseData(
@@ -476,7 +468,21 @@ class OpenGpViewModel(application: Application) : AndroidViewModel(application) 
         val inspecting: Boolean,
         val bios: SegabootStatus,
         val importingBios: Boolean,
-        val cards: List<MarioCardInfo>,
-        val ghosts: List<GhostRunInfo>
+        val cards: List<MarioCardInfo>
+    )
+
+    private data class DolphinSyncSnapshot(
+        val aspect: org.dolphinemu.dolphinemu.opengp.model.AspectRatio,
+        val fullscreen: Boolean,
+        val internalResolutionScale: Int,
+        val vsync: Boolean,
+        val graphicsApi: org.dolphinemu.dolphinemu.opengp.model.GraphicsApi,
+        val volume: Int,
+        val bypassCameraCheck: Boolean,
+        val useDolphinOverlay: Boolean,
+        val rumbleEnabled: Boolean,
+        val showFpsOverlay: Boolean,
+        val settings: OpenGpSettings,
+        val controls: ControlsConfig
     )
 }

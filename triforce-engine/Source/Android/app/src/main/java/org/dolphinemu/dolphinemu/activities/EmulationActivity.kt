@@ -23,10 +23,12 @@ import androidx.activity.viewModels
 import androidx.annotation.Keep
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -100,7 +102,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private var pendingTestMenuPulse = false
     internal var isRebootingEmulation = false
         private set
-    private var pendingRebootIntent: Intent? = null
 
     var isActivityRecreated = false
     private var paths: Array<String>? = null
@@ -266,6 +267,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         binding.composeOpengpOverlay.setContent {
             OpenGpTheme {
                 val gpState by openGpViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(gpState.settings.resolutionPreset) {
+                    emulationFragment?.applyTargetResolution(gpState.settings.resolutionPreset)
+                }
                 TriforceEmulationOverlay(
                     state = gpState,
                     gameTitle = openGpTitleState,
@@ -301,11 +305,8 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                         emulationFragment?.stopEmulation()
                     },
                     onUpdateSettings = openGpViewModel::updateSettings,
-                    onUpdateControls = openGpViewModel::updateControls,
-                    onAddBinding = openGpViewModel::addControlBinding,
-                    onRemoveBinding = openGpViewModel::removeControlBinding,
-                    onRestoreDefaultControls = openGpViewModel::restoreDefaultControls,
-                    onExportSettingsToml = openGpViewModel::exportSettingsTomlPreview
+                    onSelectHeldCard = openGpViewModel::selectHeldCard,
+                    onUpdateControls = openGpViewModel::updateControls
                 )
             }
         }
@@ -431,6 +432,15 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             val currentDesc = NativeLibrary.GetCurrentTitleDescription()
             title = currentDesc
             openGpTitleState = currentDesc
+            val runningGameId = runCatching { NativeLibrary.GetCurrentGameID() }.getOrNull().orEmpty().uppercase()
+            val catalogGameId = when {
+                runningGameId.startsWith("GGPE01") -> "GGPE01"
+                runningGameId.startsWith("GGPE02") || runningGameId.startsWith("GNLE82") -> "GGPE02"
+                else -> null
+            }
+            if (catalogGameId != null) {
+                openGpViewModel.selectGame(catalogGameId)
+            }
 
             DolphinTriforceBridge.setDolphinOverlayEnabled(
                 openGpViewModel.uiState.value.controls.useDolphinOverlay
@@ -443,7 +453,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
             if (pendingTestMenuPulse) {
                 pendingTestMenuPulse = false
-                MainScope().launch {
+                lifecycleScope.launch {
                     delay(600L)
                     DolphinTriforceBridge.setDigitalButton(CabinetControl.Test, true)
                     delay(280L)
@@ -458,39 +468,33 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
     internal fun resetAndRebootEmulation() {
         if (isRebootingEmulation) return
-        val rebootPaths = paths
-        if (rebootPaths.isNullOrEmpty() && !launchSystemMenu) {
-            emulationFragment?.resetEmulation()
+        val fragment = emulationFragment
+        if (fragment == null) {
             return
         }
         isRebootingEmulation = true
-        pendingRebootIntent = Intent(this, EmulationActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            putExtra(EXTRA_SELECTED_GAMES, rebootPaths)
-            putExtra(EXTRA_RIIVOLUTION, riivolution)
-            putExtra(EXTRA_SYSTEM_MENU, launchSystemMenu)
-            putExtra(EXTRA_USER_PAUSED_EMULATION, false)
-        }
         hasUserPausedEmulation = false
         openGpPausedState = false
         openGpDialogState = EmulationOverlayDialog.None
+        fragment.requestColdReboot()
+    }
 
-        if (NativeLibrary.IsUninitialized()) {
-            finishOrReboot()
-        } else {
-            emulationFragment?.stopEmulation()
-        }
+    internal fun markColdRebootCompleted() {
+        isRebootingEmulation = false
+    }
+
+    internal suspend fun syncActiveCardBeforeBootBlockingSafe() {
+        openGpViewModel.syncAndApplyCardForReboot()
     }
 
     internal fun finishOrReboot() {
-        val rebootIntent = pendingRebootIntent
-        if (rebootIntent != null) {
-            pendingRebootIntent = null
-            stopIgnoringLaunchRequests()
-            startActivity(rebootIntent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+        val fragment = emulationFragment
+        if (fragment != null && fragment.consumeColdReboot()) {
+            fragment.completeColdReboot()
+            return
         }
+        // Save any Mario Card progress (including cards created in-game from No card) before exiting
+        openGpViewModel.syncCardBackAfterExitBlockingSafe()
         finish()
     }
 

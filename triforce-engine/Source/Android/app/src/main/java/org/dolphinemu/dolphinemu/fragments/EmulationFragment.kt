@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -23,10 +24,13 @@ import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.opengp.bridge.DolphinTriforceBridge
+import org.dolphinemu.dolphinemu.opengp.model.TargetResolutionPresets
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.Log
 import java.io.File
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     private var inputOverlay: InputOverlay? = null
@@ -36,6 +40,10 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     private var runWhenSurfaceIsValid = false
     private var loadPreviousTemporaryState = false
     private var launchSystemMenu = false
+    @Volatile
+    private var pendingColdReboot = false
+    private var currentTargetResolutionPreset: String = "Native"
+    private var lastAppliedFixedSize: Pair<Int, Int>? = null
 
     private var emulationActivity: EmulationActivity? = null
 
@@ -99,15 +107,55 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                     )
                 }
             }
-            view.post { updateSurfacePosition() }
+            view.post {
+                updateSurfacePosition()
+                applyTargetResolution(currentTargetResolutionPreset)
+            }
             surfaceView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 updateSurfacePosition()
+                applyTargetResolution(currentTargetResolutionPreset)
             }
+        } else {
+            view.post { applyTargetResolution(currentTargetResolutionPreset) }
+            surfaceView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                applyTargetResolution(currentTargetResolutionPreset)
+            }
+        }
+    }
+
+    fun applyTargetResolution(preset: String) {
+        val normalized = TargetResolutionPresets.normalize(preset)
+        currentTargetResolutionPreset = normalized
+        val localBinding = _binding ?: return
+        val surfaceView = localBinding.surfaceEmulation
+        val viewW = surfaceView.width
+        val viewH = surfaceView.height
+        if (viewW <= 0 || viewH <= 0) return
+
+        val shortSide = TargetResolutionPresets.shortSidePx(normalized)
+        val viewShort = min(viewW, viewH)
+        if (shortSide == null || shortSide >= viewShort) {
+            if (lastAppliedFixedSize != null) {
+                lastAppliedFixedSize = null
+                surfaceView.holder.setSizeFromLayout()
+            }
+            return
+        }
+
+        val scale = shortSide.toFloat() / viewShort.toFloat()
+        val targetW = ((viewW * scale).roundToInt() and 1.inv()).coerceAtLeast(160)
+        val targetH = ((viewH * scale).roundToInt() and 1.inv()).coerceAtLeast(160)
+        val nextSize = targetW to targetH
+        if (lastAppliedFixedSize != nextSize) {
+            lastAppliedFixedSize = nextSize
+            Log.debug("[EmulationFragment] Applying target resolution $normalized -> ${targetW}x${targetH} (view ${viewW}x${viewH})")
+            surfaceView.holder.setFixedSize(targetW, targetH)
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        lastAppliedFixedSize = null
         _binding = null
     }
 
@@ -188,6 +236,45 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun resetEmulation() {
         Log.debug("[EmulationFragment] Resetting emulation.")
         NativeLibrary.ResetEmulation()
+    }
+
+    fun requestColdReboot() {
+        Log.debug("[EmulationFragment] Requesting in-place cold reboot.")
+        pendingColdReboot = true
+        if (NativeLibrary.IsUninitialized()) {
+            completeColdReboot()
+        } else {
+            stopEmulation()
+        }
+    }
+
+    fun consumeColdReboot(): Boolean {
+        if (!pendingColdReboot) return false
+        pendingColdReboot = false
+        return true
+    }
+
+    fun completeColdReboot() {
+        lifecycleScope.launch {
+            // Wait until Core::Shutdown finishes completely so we never overlap native threads
+            var waitedMs = 0L
+            while (!NativeLibrary.IsUninitialized() && waitedMs < 3000L) {
+                delay(35L)
+                waitedMs += 35L
+            }
+            if (!isAdded) return@launch
+            // Persist previous card progress and load the newly selected card before booting
+            emulationActivity?.syncActiveCardBeforeBootBlockingSafe()
+            emulationActivity?.markColdRebootCompleted()
+            loadPreviousTemporaryState = false
+            deleteFile(temporaryStateFilePath)
+            DolphinTriforceBridge.registerInputOverride(force = true)
+            if (NativeLibrary.HasSurface()) {
+                runWithValidSurface()
+            } else {
+                runWhenSurfaceIsValid = true
+            }
+        }
     }
 
     fun stopEmulation() {

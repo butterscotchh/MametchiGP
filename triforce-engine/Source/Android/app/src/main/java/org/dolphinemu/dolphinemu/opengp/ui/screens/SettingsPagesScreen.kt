@@ -24,11 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,16 +43,13 @@ import androidx.compose.ui.unit.dp
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
 import org.dolphinemu.dolphinemu.opengp.model.AspectRatio
-import org.dolphinemu.dolphinemu.opengp.model.CabinetControl
 import org.dolphinemu.dolphinemu.opengp.model.ControlsConfig
-import org.dolphinemu.dolphinemu.opengp.model.DeviceKind
-import org.dolphinemu.dolphinemu.opengp.model.GhostChoice
 import org.dolphinemu.dolphinemu.opengp.model.GraphicsApi
 import org.dolphinemu.dolphinemu.opengp.model.OPENGP_VERSION
 import org.dolphinemu.dolphinemu.opengp.model.OpenGpSettings
+import org.dolphinemu.dolphinemu.opengp.model.TargetResolutionPresets
 import org.dolphinemu.dolphinemu.opengp.ui.components.ButtonKind
-import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpBigButton
-import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpDivider
+import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpInfoBox
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpPillButton
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpSectionHeader
 import org.dolphinemu.dolphinemu.opengp.ui.components.OpenGpSettingButtonRow
@@ -71,8 +66,6 @@ enum class SettingsPage(val title: String) {
     Video("Video"),
     Sound("Sound"),
     Controls("Controls"),
-    Camera("Camera"),
-    Link("Linked cabinets"),
     Performance("Performance")
 }
 
@@ -80,24 +73,18 @@ enum class SettingsPage(val title: String) {
 fun SettingsPagesScreen(
     state: OpenGpUiState,
     onUpdateSettings: ((OpenGpSettings) -> OpenGpSettings) -> Unit,
+    onSelectHeldCard: (String, String) -> Unit,
+    onRebootToApplyCard: (() -> Unit)? = null,
     onUpdateControls: ((ControlsConfig) -> ControlsConfig) -> Unit,
-    onAddBinding: (DeviceKind, CabinetControl, String) -> Unit,
-    onRemoveBinding: (DeviceKind, CabinetControl, Int) -> Unit,
-    onRestoreDefaultControls: () -> Unit,
     onToggleFpsOverlay: () -> Unit,
-    onExportSettingsToml: () -> String,
     inGameMode: Boolean = false,
     applySafeInsets: Boolean = false,
     onDone: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var currentPage by remember { mutableStateOf(SettingsPage.Game) }
-    var showTomlDialog by remember { mutableStateOf(false) }
-    var showGameGuideDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Use a vertical sidebar only on tall wide screens (tablets).
-        // On phone landscape (wide but short), horizontal pill tabs avoid stacking two sidebars and maximize width.
         val isCompactHeight = maxHeight < 520.dp
         val useSidebar = maxWidth >= 600.dp && !isCompactHeight
         val sidebarWidth = if (maxWidth >= 840.dp) 216.dp else 184.dp
@@ -156,7 +143,7 @@ fun SettingsPagesScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Dolphin Triforce Core\nMametchiGP $OPENGP_VERSION",
+                            text = "MametchiGP $OPENGP_VERSION",
                             style = MaterialTheme.typography.bodySmall,
                             color = OpenGpPalette.Dim,
                             modifier = Modifier.padding(8.dp)
@@ -185,11 +172,8 @@ fun SettingsPagesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(currentPage.title, style = MaterialTheme.typography.headlineMedium, color = OpenGpPalette.Navy)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OpenGpPillButton(label = "settings.toml", onClick = { showTomlDialog = true })
-                            if (onDone != null) {
-                                OpenGpPillButton(label = "Done", kind = ButtonKind.Primary, onClick = onDone)
-                            }
+                        if (onDone != null) {
+                            OpenGpPillButton(label = "Done", kind = ButtonKind.Primary, onClick = onDone)
                         }
                     }
                     SettingsPageContent(
@@ -197,12 +181,10 @@ fun SettingsPagesScreen(
                         state = state,
                         inGameMode = inGameMode,
                         onUpdateSettings = onUpdateSettings,
+                        onSelectHeldCard = onSelectHeldCard,
+                        onRebootToApplyCard = onRebootToApplyCard,
                         onUpdateControls = onUpdateControls,
-                        onAddBinding = onAddBinding,
-                        onRemoveBinding = onRemoveBinding,
-                        onRestoreDefaultControls = onRestoreDefaultControls,
                         onToggleFpsOverlay = onToggleFpsOverlay,
-                        onOpenGameGuide = { showGameGuideDialog = true },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -231,11 +213,8 @@ fun SettingsPagesScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OpenGpPillButton(label = "TOML", onClick = { showTomlDialog = true })
-                        if (onDone != null) {
-                            OpenGpPillButton(label = "Done", kind = ButtonKind.Primary, onClick = onDone)
-                        }
+                    if (onDone != null) {
+                        OpenGpPillButton(label = "Done", kind = ButtonKind.Primary, onClick = onDone)
                     }
                 }
                 Row(
@@ -270,119 +249,15 @@ fun SettingsPagesScreen(
                     state = state,
                     inGameMode = inGameMode,
                     onUpdateSettings = onUpdateSettings,
+                    onSelectHeldCard = onSelectHeldCard,
+                    onRebootToApplyCard = onRebootToApplyCard,
                     onUpdateControls = onUpdateControls,
-                    onAddBinding = onAddBinding,
-                    onRemoveBinding = onRemoveBinding,
-                    onRestoreDefaultControls = onRestoreDefaultControls,
                     onToggleFpsOverlay = onToggleFpsOverlay,
-                    onOpenGameGuide = { showGameGuideDialog = true },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
     }
-
-    if (showTomlDialog) {
-        val tomlText = remember(state.settings) { onExportSettingsToml() }
-        AlertDialog(
-            onDismissRequest = { showTomlDialog = false },
-            containerColor = OpenGpPalette.CreamCard,
-            title = { Text("user/settings.toml", color = OpenGpPalette.Navy) },
-            text = {
-                Text(
-                    text = tomlText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OpenGpPalette.Dim,
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showTomlDialog = false }) {
-                    Text("Close", color = OpenGpPalette.Navy)
-                }
-            }
-        )
-    }
-
-    if (showGameGuideDialog) {
-        HowToGetGameDialog(onDismiss = { showGameGuideDialog = false })
-    }
-}
-
-@Composable
-private fun HowToGetGameDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = OpenGpPalette.CreamCard,
-        title = {
-            Text(
-                text = "How do I get the game?",
-                style = MaterialTheme.typography.titleLarge,
-                color = OpenGpPalette.Navy
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "MametchiGP does not include or link to copyrighted game files or BIOS firmware. To play, prepare your own legally dumped files:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OpenGpPalette.Dim
-                )
-                Surface(
-                    color = OpenGpPalette.CreamSoft,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Line),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "1. Game Disc Image",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = OpenGpPalette.Navy
-                        )
-                        Text(
-                            text = "Use your own dump of Mario Kart Arcade GP (GGPE01) or Arcade GP 2 (GGPE02 / GNLE82) in .iso, .gcm, or .chd format, then select it via Games → Add Disc Image.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OpenGpPalette.Ink
-                        )
-                    }
-                }
-                Surface(
-                    color = OpenGpPalette.CreamSoft,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, OpenGpPalette.Line),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "2. Triforce BIOS (segaboot.gcm)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = OpenGpPalette.Navy
-                        )
-                        Text(
-                            text = "Dump segaboot.gcm from your own Triforce hardware and import it from the Games tab. MametchiGP places it in User/Triforce/segaboot.gcm automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OpenGpPalette.Ink
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = OpenGpPalette.Navy)
-            }
-        }
-    )
 }
 
 @Composable
@@ -391,12 +266,10 @@ private fun SettingsPageContent(
     state: OpenGpUiState,
     inGameMode: Boolean,
     onUpdateSettings: ((OpenGpSettings) -> OpenGpSettings) -> Unit,
+    onSelectHeldCard: (String, String) -> Unit,
+    onRebootToApplyCard: (() -> Unit)?,
     onUpdateControls: ((ControlsConfig) -> ControlsConfig) -> Unit,
-    onAddBinding: (DeviceKind, CabinetControl, String) -> Unit,
-    onRemoveBinding: (DeviceKind, CabinetControl, Int) -> Unit,
-    onRestoreDefaultControls: () -> Unit,
     onToggleFpsOverlay: () -> Unit,
-    onOpenGameGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = state.settings
@@ -421,33 +294,34 @@ private fun SettingsPageContent(
                     }
                     OpenGpSettingChoiceRow(
                         label = "Card (${game.shortTitle})",
-                        help = if (state.heldCardName.isBlank()) "Playing without a card." else "Active card slot for this cabinet.",
+                        help = when {
+                            inGameMode -> "Card changes apply after rebooting the cabinet."
+                            state.heldCardName.isBlank() -> "Playing without a card."
+                            else -> "Active card slot for this cabinet."
+                        },
                         selectedLabel = state.heldCardName.ifBlank { "No card" },
                         options = cardOptions,
                         onSelect = { chosen ->
-                            onUpdateSettings { cur ->
-                                val map = cur.heldCards.toMutableMap()
-                                map[game.id] = chosen
-                                cur.copy(heldCards = map)
-                            }
+                            onSelectHeldCard(game.id, chosen)
                         }
                     )
                 }
-                item { OpenGpSectionHeader("Time Attack") }
-                item {
-                    OpenGpSettingChoiceRow(
-                        label = "Ghost",
-                        help = "Which ghost races in Time Attack.",
-                        selectedLabel = s.ghost.label,
-                        options = GhostChoice.entries.map { it to it.label },
-                        onSelect = { g -> onUpdateSettings { it.copy(ghost = g) } }
-                    )
+                if (inGameMode && onRebootToApplyCard != null) {
+                    item {
+                        OpenGpPillButton(
+                            label = "Apply Card & Reboot",
+                            kind = ButtonKind.Primary,
+                            testTag = "apply_card_and_reboot_button",
+                            onClick = onRebootToApplyCard,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
-                item { OpenGpSectionHeader("Pause & QoL") }
+                item { OpenGpSectionHeader("Pause") }
                 item {
                     OpenGpSettingToggleRow(
                         label = "Pause while the menu is open",
-                        help = "Pause emulation automatically while the Pause Card is open.",
+                        help = "",
                         checked = s.pauseInMenu,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(pauseInMenu = v) } }
                     )
@@ -455,37 +329,24 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingToggleRow(
                         label = "Pause when unfocused",
-                        help = "Pause Dolphin emulation when the app moves to the background.",
+                        help = "",
                         checked = s.pauseInBackground,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(pauseInBackground = v) } }
                     )
                 }
+                item { OpenGpSectionHeader("Patches") }
                 item {
                     OpenGpSettingToggleRow(
-                        label = "Brake goes back",
-                        help = "Press the brake to go back a screen in GP 2 menus.",
-                        checked = s.brakeGoesBack,
-                        onCheckedChange = { v -> onUpdateSettings { it.copy(brakeGoesBack = v) } }
+                        label = "Bypass camera check",
+                        help = "Writes the \$Disable CAM patch to avoid camera errors at boot.",
+                        checked = s.bypassCameraCheck,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(bypassCameraCheck = v) } }
                     )
                 }
-                item { OpenGpSectionHeader("Arcade") }
-                item {
-                    OpenGpSettingToggleRow(
-                        label = "Free play",
-                        help = "Preferred cabinet coin setting.",
-                        checked = s.freePlay,
-                        testTag = "free_play_toggle",
-                        onCheckedChange = { v -> onUpdateSettings { it.copy(freePlay = v) } }
-                    )
-                }
-                item {
-                    OpenGpDivider()
-                    OpenGpBigButton(
-                        label = "How do I get the game?",
-                        kind = ButtonKind.Quiet,
-                        testTag = "how_to_get_game_button",
-                        onClick = onOpenGameGuide
-                    )
+                if (inGameMode) {
+                    item {
+                        OpenGpInfoBox("Restart the game to apply camera bypass changes.")
+                    }
                 }
             }
 
@@ -493,15 +354,27 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingToggleRow(
                         label = "Full screen",
-                        help = "Expand viewport edge-to-edge on supported displays.",
+                        help = "",
                         checked = s.fullscreen,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(fullscreen = v) } }
                     )
                 }
                 item {
+                    val normalized = TargetResolutionPresets.normalize(s.resolutionPreset)
+                    val selectedLabel = TargetResolutionPresets.options
+                        .firstOrNull { it.first == normalized }?.second ?: "Native"
+                    OpenGpSettingChoiceRow(
+                        label = "Target resolution",
+                        help = "Lower = smoother on low-end devices.",
+                        selectedLabel = selectedLabel,
+                        options = TargetResolutionPresets.options,
+                        onSelect = { preset -> onUpdateSettings { it.copy(resolutionPreset = preset) } }
+                    )
+                }
+                item {
                     OpenGpSettingChoiceRow(
                         label = "Aspect ratio",
-                        help = "Synced live to Dolphin GFX Aspect Ratio.",
+                        help = "",
                         selectedLabel = s.aspect.label,
                         options = AspectRatio.entries.map { it to it.label },
                         onSelect = { ratio -> onUpdateSettings { it.copy(aspect = ratio) } }
@@ -509,17 +382,17 @@ private fun SettingsPageContent(
                 }
                 item {
                     val resLabels = listOf(
-                        0 to "Auto (1×)",
-                        1 to "1× (Original 640×528)",
-                        2 to "2× (720p)",
-                        3 to "3× (1080p)",
-                        4 to "4× (1440p)",
-                        5 to "5×",
-                        6 to "6× (4K)"
+                        0 to "Auto (1x)",
+                        1 to "1x (640x528)",
+                        2 to "2x (720p)",
+                        3 to "3x (1080p)",
+                        4 to "4x (1440p)",
+                        5 to "5x",
+                        6 to "6x (4K)"
                     )
                     OpenGpSettingChoiceRow(
                         label = "Internal resolution",
-                        help = "Synced directly to Dolphin EFB Scale.",
+                        help = "",
                         selectedLabel = resLabels.firstOrNull { it.first == s.internalResolutionScale }?.second ?: "Auto",
                         options = resLabels,
                         onSelect = { scale -> onUpdateSettings { it.copy(internalResolutionScale = scale) } }
@@ -528,7 +401,7 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingToggleRow(
                         label = "VSync",
-                        help = "Lock Dolphin swap interval to display refresh rate.",
+                        help = "",
                         checked = s.vsync,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(vsync = v) } }
                     )
@@ -536,7 +409,7 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingChoiceRow(
                         label = "Graphics API",
-                        help = if (inGameMode) "Applies on next game launch." else "Synced to Dolphin GFX Backend.",
+                        help = if (inGameMode) "Applies on next launch." else "",
                         selectedLabel = s.graphicsApi.label,
                         options = GraphicsApi.entries.map { it to it.label },
                         onSelect = { api -> onUpdateSettings { it.copy(graphicsApi = api) } }
@@ -548,7 +421,7 @@ private fun SettingsPageContent(
                 item {
                     OpenGpSettingSliderRow(
                         label = "Volume",
-                        help = "Master audio output level synced to Dolphin Audio Volume.",
+                        help = "",
                         value = s.volume.toFloat(),
                         valueRange = 0f..100f,
                         step = 1f,
@@ -562,70 +435,41 @@ private fun SettingsPageContent(
                 item {
                     ControlsSettingsSection(
                         controls = c,
-                        onUpdateControls = onUpdateControls,
-                        onAddBinding = onAddBinding,
-                        onRemoveBinding = onRemoveBinding,
-                        onRestoreDefaults = onRestoreDefaultControls
-                    )
-                }
-            }
-
-            SettingsPage.Camera -> {
-                item {
-                    CameraSettingsSection(
-                        settings = s,
-                        inGameMode = inGameMode,
-                        onUpdateSettings = onUpdateSettings
-                    )
-                }
-            }
-
-            SettingsPage.Link -> {
-                item {
-                    LinkSettingsSection(
-                        settings = s,
-                        state = state,
-                        onUpdateSettings = onUpdateSettings
+                        onUpdateControls = onUpdateControls
                     )
                 }
             }
 
             SettingsPage.Performance -> {
                 item {
-                    OpenGpSectionHeader("Dolphin Triforce Runtime")
                     OpenGpSettingToggleRow(
-                        label = "Show FPS & Frame Times HUD",
-                        help = "Toggle Dolphin's native GFX_SHOW_FPS & GFX_SHOW_FTIMES overlay.",
+                        label = "Show FPS & Frame Times",
+                        help = "",
                         checked = state.showFpsOverlay,
                         onCheckedChange = { onToggleFpsOverlay() }
                     )
                 }
                 item {
                     OpenGpSettingValueRow(
-                        label = "Triforce AM Baseboard",
-                        help = "Hardware expansion bus configuration written to Dolphin.ini.",
-                        value = "SerialPort1 = 6 · SIDevice0 = 11"
+                        label = "Graphics Backend",
+                        help = "",
+                        value = if (s.graphicsApi == GraphicsApi.OpenGLES) "OpenGL ES" else "Vulkan"
                     )
                 }
                 item {
+                    val normalized = TargetResolutionPresets.normalize(s.resolutionPreset)
                     OpenGpSettingValueRow(
-                        label = "Graphics Backend",
-                        help = "Active Android GPU backend configured for Dolphin.",
-                        value = if (s.graphicsApi == GraphicsApi.OpenGLES) "OGL (OpenGL ES)" else "Vulkan (arm64-v8a)"
+                        label = "Target Resolution",
+                        help = "",
+                        value = "$normalized · ${if (s.internalResolutionScale <= 0) "1x" else "${s.internalResolutionScale}x"}"
                     )
                 }
                 item {
                     val context = LocalContext.current
-                    OpenGpSettingValueRow(
-                        label = "Dolphin Core Mode",
-                        help = "Dolphin telemetry, RetroAchievements, and Triforce WAN are forced offline (0.0.0.0/0=127.0.0.1).",
-                        value = "Emulator Offline · App Online-Ready"
-                    )
-                    Spacer(modifier = Modifier.padding(top = 8.dp))
                     OpenGpSettingButtonRow(
                         label = "Advanced Dolphin Settings",
-                        help = "Inspect graphics hacks, paths, and native Dolphin INI options.",
-                        buttonLabel = "Open Core Settings",
+                        help = "Graphics hacks, paths, and core INI options.",
+                        buttonLabel = "Open",
                         kind = ButtonKind.Quiet,
                         onClick = { SettingsActivity.launch(context, MenuTag.SETTINGS) }
                     )

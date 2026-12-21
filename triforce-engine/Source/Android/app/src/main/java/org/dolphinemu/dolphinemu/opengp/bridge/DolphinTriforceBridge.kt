@@ -52,6 +52,7 @@ object DolphinTriforceBridge {
         "GGPE01" to "0x800790A0:dword:0x98650025"
     )
     private val ON_FRAME_PATCH_LINE = Regex("^0[xX][0-9a-fA-F]+:.*")
+    private val NON_CONTROL_CHARS = Regex("[^a-z0-9+-]")
 
     fun getTriforceDirectory(context: Context): File {
         val baseDir = if (DirectoryInitialization.areDolphinDirectoriesReady()) {
@@ -416,9 +417,9 @@ object DolphinTriforceBridge {
                     val exact = inputs.firstOrNull { it.equals(candidate, ignoreCase = true) }
                     if (exact != null) return exact
                 }
-                val normInputs = inputs.map { it to it.lowercase().replace(Regex("[^a-z0-9+-]"), "") }
+                val normInputs = inputs.map { it to it.lowercase().replace(NON_CONTROL_CHARS, "") }
                 for (candidate in candidates) {
-                    val normCand = candidate.lowercase().replace(Regex("[^a-z0-9+-]"), "")
+                    val normCand = candidate.lowercase().replace(NON_CONTROL_CHARS, "")
                     val match = normInputs.firstOrNull { it.second == normCand }
                     if (match != null) return match.first
                 }
@@ -510,8 +511,6 @@ object DolphinTriforceBridge {
                 "pulse(`$sensorDevice:Accel Down` > 15, 0.1)"
             } else null
 
-            val debugDump = StringBuilder()
-
             for (g in 0 until groupCount) {
                 val group = gcPad.getGroup(g)
                 val groupName = group.getUiName()
@@ -531,8 +530,6 @@ object DolphinTriforceBridge {
                     group.setEnabled(true)
                     changed = true
                 }
-
-                debugDump.append("[Group:$groupName(t=$groupType,def=$groupDef,en=${group.getEnabled()}) ")
 
                 val ctrlCount = group.getControlCount()
                 for (c in 0 until ctrlCount) {
@@ -610,12 +607,10 @@ object DolphinTriforceBridge {
                         current
                     }
 
-                    var finalExpr = current
                     if (updated != current) {
                         val exprError = ref.setExpression(updated)
                         if (exprError == null) {
                             gcPad.updateSingleControlReference(ref)
-                            finalExpr = updated
                             changed = true
                         } else {
                             Log.w(
@@ -628,24 +623,12 @@ object DolphinTriforceBridge {
                     } else if (defaultDeviceChanged) {
                         gcPad.updateSingleControlReference(ref)
                     }
-                    debugDump.append("$uiName='$finalExpr' ")
                 }
-                debugDump.append("] ")
             }
 
             if (changed) {
                 MappingCommon.save()
             }
-            Log.i(
-                "MametchiGPInput",
-                "ensureTriforceControllerBindings: running=${NativeLibrary.IsRunning()} " +
-                    "si0=${IntSetting.MAIN_SI_DEVICE_0.int} overlayGc=${IntSetting.MAIN_OVERLAY_GC_CONTROLLER.int} " +
-                    "showOverlay=${BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean} " +
-                    "defaultDevice='${gcPad.getDefaultDevice()}' touchDevice='$touchDevice' " +
-                    "sensorDevice='$activeSensorDevice' virtualDevice='$virtualDevice' " +
-                    "touchInputs=$touchInputs virtualInputs=$virtualInputs keyboardInputs=$keyboardInputs " +
-                    "devices=$allDevices changed=$changed groups=$debugDump"
-            )
         }.onFailure { err ->
             Log.e("MametchiGPInput", "ensureTriforceControllerBindings failed", err)
         }
@@ -660,7 +643,6 @@ object DolphinTriforceBridge {
         testMenuMode: Boolean = false
     ) {
         applySettingsToDolphin(settings, controls, showFpsOverlay)
-        ensureCameraBypassPatches(settings.bypassCameraCheck)
         ensureTriforceControllerBindings()
         isOverrideRegistered = false
         val intent = Intent(activity, EmulationActivity::class.java).apply {
