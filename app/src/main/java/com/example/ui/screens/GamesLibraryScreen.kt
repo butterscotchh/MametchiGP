@@ -427,35 +427,24 @@ private fun GameSegmentPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
+                Image(
+                    painter = painterResource(id = logoRes),
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Image(
-                        painter = painterResource(id = logoRes),
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(logoHeight)
-                    )
-                }
-                Text(
-                    text = game.id,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) OpenGpPalette.InkOnNavy.copy(alpha = 0.72f) else OpenGpPalette.Dim,
-                    maxLines = 1
+                        .height(logoHeight)
                 )
             }
             Icon(

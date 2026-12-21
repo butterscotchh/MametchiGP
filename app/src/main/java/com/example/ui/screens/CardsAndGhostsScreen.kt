@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -207,23 +208,35 @@ private fun CardsGameSwitcher(
     ) {
         GameCatalog.games.forEach { g ->
             val selected = g.id == selectedGameId
+            val isGp2 = g.id == "GGPE02"
+            val logoRes = if (isGp2) R.drawable.img_logo_mkgp2 else R.drawable.img_logo_mkgp1
+            val logoHeight = if (isGp2) 36.dp else 23.dp
             Surface(
                 color = if (selected) OpenGpPalette.Navy else OpenGpPalette.CreamCard,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, if (selected) OpenGpPalette.Navy else OpenGpPalette.Line),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable { onSelectGame(g.id) }
             ) {
-                Text(
-                    text = "${g.shortTitle} (${g.id})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) OpenGpPalette.InkOnNavy else OpenGpPalette.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .height(36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = logoRes),
+                        contentDescription = g.title,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(logoHeight)
+                    )
+                }
             }
         }
     }
