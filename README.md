@@ -2,7 +2,7 @@
 
 [![Build Guide](https://img.shields.io/badge/Build-Guide-02303A?logo=gradle&logoColor=white)](#building)
 ![Android](https://img.shields.io/badge/Android-API%2026%E2%80%9336-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-Frontend-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-MVVM-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 ![Core](https://img.shields.io/badge/Core-Dolphin%20Triforce-0095D5)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
