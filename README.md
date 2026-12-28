@@ -7,7 +7,7 @@
 ![Core](https://img.shields.io/badge/Core-Dolphin%20Triforce-0095D5)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 
-Android frontend built with Kotlin and Jetpack Compose for Sega Triforce **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`).
+Android app built with Kotlin and Jetpack Compose for Sega Triforce **Mario Kart Arcade GP** (`GGPE01`) and **Mario Kart Arcade GP 2** (`GGPE02`).
 
 The repository contains two modules: a standalone Compose application (`app/`) for disc verification, card/ghost management, and cabinet configuration, and a merged Dolphin Android frontend (`triforce-engine/Source/Android/`) that compiles against Dolphin's native C++ Triforce (`AM Baseboard`) core.
 
